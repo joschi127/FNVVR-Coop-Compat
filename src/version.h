@@ -3,5 +3,5 @@
 
 #pragma once
 
-#define NVCOOP_VERSION_STRING "0.1.11+fnvvr.9" // FNVVR-Coop-Compat: modified build
+#define NVCOOP_VERSION_STRING "0.1.11+fnvvr.10" // FNVVR-Coop-Compat: modified build
 #define NVCOOP_VERSION_NUMBER 21

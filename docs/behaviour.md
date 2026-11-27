@@ -70,6 +70,16 @@ the third-person view was locked, kept in saves. Tested.
 - **Settings:** none (the flat plates still follow `bFriendMarkers`).
 - **Test state:** not yet tested in game.
 
+## Talking with a VR gesture
+
+With FNVVR (VR mod) set to `d3d9.vrVoiceGesture = toggle` or `hold`, the right hand at the Pip-Boy and A switches
+talking on and off, or talks while A is held. FNVVR only reports the wish through its export `FNVVR_VoiceGesture`
+(see FNVVR's docs/voice-gesture.md); this mod asks for it each frame. While FNVVR reports the gesture, the
+gesture decides instead of `iVoiceChatMode` (open mic is ignored, so toggling can mute it); the push-to-talk key
+(`iVoiceChatKey`) still works, and the talking sign shows while talking. Voice chat itself must be on
+(`bVoiceChat = 1`). Without FNVVR, or with the gesture off, nothing changes. The log says once which of the two
+decides ("Voice: FNVVR's voice gesture switches talking ...").
+
 ## Testing with fakefriend
 
 [tools/coop_test.py](../tools/coop_test.py) runs co-op without a second person or game copy: it sets `NVCoop.ini`

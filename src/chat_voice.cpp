@@ -146,11 +146,36 @@
 
     bool g_labTalking = false;
 
+    // FNVVR (VR mod, d3d9.dll) may report a voice gesture: -1 none, 0 not talking, 1 talking.
+    // Looked up while it is not found, at most every few seconds; without FNVVR it stays -1.
+    int VrVoiceGesture(uint32_t now)
+    {
+        using Fn = int(__stdcall*)();
+        static Fn s_fn = nullptr;
+        static uint32_t s_nextLook = 0;
+        static int s_logged = -2;
+        if (!s_fn && coop::IsDue(now, s_nextLook))
+        {
+            s_nextLook = now + 5000;
+            if (HMODULE d3d9 = GetModuleHandleA("d3d9.dll"))
+                s_fn = reinterpret_cast<Fn>(GetProcAddress(d3d9, "FNVVR_VoiceGesture"));
+        }
+        int state = s_fn ? s_fn() : -1;
+        if ((state >= 0) != (s_logged >= 0))
+            LOG_INFO("Voice: %s", state >= 0 ? "FNVVR's voice gesture switches talking (key and open mic ignored)"
+                                             : "no voice gesture from FNVVR");
+        s_logged = state;
+        return state;
+    }
+
     void UpdateVoice()
     {
         bool on = g_config.voiceChat && g_coop.InGame() && g_worldLoaded;
-        bool talk = on && !game::ChatTyping() &&
-            (g_config.voiceChatMode == 1 || g_labTalking || game::KeyDown(g_config.voiceChatKey));
+        // With FNVVR's gesture the gesture decides; the push-to-talk key still works
+        int gesture = VrVoiceGesture(GetTickCount());
+        bool wanted = gesture >= 0 ? gesture == 1 || g_labTalking || game::KeyDown(g_config.voiceChatKey)
+                                   : g_config.voiceChatMode == 1 || g_labTalking || game::KeyDown(g_config.voiceChatKey);
+        bool talk = on && !game::ChatTyping() && wanted;
         static bool s_talking = false, s_warned = false;
         if (talk != s_talking)
         {
@@ -162,7 +187,7 @@
             s_talking = talk;
             LOG_DEBUG("Voice: %s", talk ? "talking" : "stopped talking");
         }
-        game::ShowTalking(talk && g_config.voiceChatMode == 0);
+        game::ShowTalking(talk && (g_config.voiceChatMode == 0 || gesture >= 0));
         net::Bytes recorded;
         for (int i = 0; i < 4 && game::TakeVoice(recorded); ++i)
             g_coop.SendVoice(recorded);
