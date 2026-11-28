@@ -95,8 +95,8 @@ an animation of its own, or is far away.
 
 To check it alone: `fakefriend ... arms` stands facing you and shows a series of named poses (its log says which,
 "Arms: now pointing to his left with the left hand"); `fakefriend ... mirror` sends your own arms back as a mirror
-image. Decision and alternatives: [ADR 0002](adr/0002-arm-sync.md). Test state: unit tests; emulator and headset
-pending.
+image. Decision and alternatives: [ADR 0002](adr/0002-arm-sync.md). Test state: unit tests; FNVVR's emulator with the
+fake friend in both modes (all poses and the mirror as expected); headset pending.
 
 ## Testing with fakefriend
 

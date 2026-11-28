@@ -46,6 +46,16 @@ Option 2.
   player and plays a series of named poses (the log says "Arms: now pointing to his left ..."), `mirror` sends the
   player's own arms back as a mirror image.
 
+## Test state
+
+- 2026-11-28, FNVVR emulator (runs c76, c76b): the hook runs on the game's main thread; the fake friend's skeleton has
+  all bones; every pose of `arms` shows (arms out, pointing left, right, forward and up, waving, reaching down, the
+  head turning and nodding), and `mirror` raises his left arm when the player raises the right. The rest pose with
+  the arms down looks stiff (elbows out). The hand stays a fist (fingers do not move).
+- A review with fresh context found no blocking problem; fixed: a head or hand turned on top of its animation is not
+  added up when the animation leaves the bone alone, the bones are moved under the lock, cached bones are checked by
+  name, the hook knows its previous target before patching, and an old pose from FNVVR is not sent.
+
 ## Consequences
 
 - Others see a VR player point, wave, aim and look around; their walking, sneaking and other animations stay.
