@@ -1,7 +1,9 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync.
 
 #pragma once
 
+#include "coop/arm_pose.h"
 #include "coop/containers.h"
 #include "coop/dialogue.h"
 #include "coop/loading.h"
@@ -106,6 +108,7 @@ namespace coop
         bool fighting = false;
         uint32_t playerHitsSince = 0, playerHits = 0;
         uint32_t lastAsk = 0;
+        bool knowsArms = false; // FNVVR-Coop-Compat: sent a PlayerArms, so it can take them
     };
 
     struct RemotePlayer
@@ -116,6 +119,10 @@ namespace coop
         uint32_t gearChanges = 0;
         float health = 0, maxHealth = 0;
         bool Downed() const { return IsDowned(health, maxHealth); }
+        // FNVVR-Coop-Compat: arm sync, the VR player's head and hands relative to their body; armsAt is when
+        // they came (local ms), 0 never
+        ArmPose arms;
+        uint32_t armsAt = 0;
     };
 
     struct RemoteNpc
@@ -192,6 +199,9 @@ namespace coop
         Pose m_myPose, m_sentPose;
         bool m_hasPose = false;
         uint32_t m_lastPoseSent = 0;
+        ArmPose m_myArms, m_sentArms;     // FNVVR-Coop-Compat: arm sync
+        bool m_hasMyArms = false, m_sentNoArms = true, m_hostKnowsArms = false, m_armSync = true;
+        uint32_t m_lastArmsSent = 0;
         bool m_gearToSend = false;
         std::vector<HitReport> m_hits;
         std::vector<AttackReport> m_attacks;
@@ -364,6 +374,11 @@ namespace coop
         bool InGame() const { return m_role == Role::Host || m_friendState == FriendState::Joined; }
 
         void SetMyPose(const Pose& pose) { m_myPose = pose; m_hasPose = true; }
+        // FNVVR-Coop-Compat: arm sync. This player's head and hands relative to the body, or null without them
+        // (not in VR). Sent only to those who said they take them.
+        void SetMyArms(const ArmPose* arms);
+        // Off (ArmSync=0): neither says it takes arms when joining nor sends any, so none come either
+        void SetArmSync(bool on) { m_armSync = on; }
         void SetMyGear(std::vector<uint32_t> items);
         void ReportHit(uint32_t targetRef, float damage);
         void ReportPile(uint32_t hostRef, uint8_t kind) const;
@@ -540,6 +555,9 @@ namespace coop
         void RemovePlayer(net::PeerId peer);
         void SendToJoined(const net::Bytes& data, bool reliable, net::PeerId except = 0);
         void SendMyPose(uint32_t now);
+        void SendMyArms(uint32_t now);
+        void HeardArms(const net::PlayerArms& m);
+        void AnnounceArms(net::PeerId peer);
         void SendMyGear();
         void SendMyHealth(uint32_t now);
         void SendNpcs(uint32_t now);

@@ -1,0 +1,31 @@
+// FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat), based on New Vegas Co-op by Zyrcxies
+// (https://github.com/Zyrcxies/NewVegasCoop). Licence: see LICENSE (same licence as New Vegas Co-op).
+
+#pragma once
+
+// Arm sync in the game (docs/adr/0002-arm-sync.md): reads this player's head and hands from FNVVR, and moves
+// the arms and the head of other players' characters to theirs, after the game has animated them.
+
+#include "coop/arm_pose.h"
+#include "coop/smoothing.h"
+
+#include <cstdint>
+
+class TESObjectREFR;
+
+namespace game
+{
+    // Hooks the game's step after an actor's animation. False if the game's code is not as expected.
+    bool InstallArmSync();
+
+    // This player's head and hands relative to their body (where they stand, their heading), from FNVVR's
+    // export FNVVR_BodyPose. False without FNVVR, outside VR or while nothing is tracked.
+    bool ReadMyArms(const coop::Pose& me, coop::ArmPose& out, uint32_t now);
+
+    // Main thread, each frame: the pose a character's arms and head go to, and how far (0: the game's own
+    // animation, 1: the pose). A weight of 0 stops it for that character.
+    void SetCharacterArms(TESObjectREFR* ref, const coop::ArmPose& pose, float weight, bool weaponOut);
+
+    // Main thread: forgets every character (leaving the game, or before their 3D goes away)
+    void ForgetCharacterArms();
+}

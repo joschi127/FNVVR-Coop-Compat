@@ -1,7 +1,9 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): tests for gamepad controls and prompt names.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): tests for gamepad controls and prompt names,
+// and for arm sync.
 
 #include "coop/coop.h"
+#include "coop/arm_pose.h"
 #include "coop/objects.h"
 #include "coop/activator_uses.h"
 #include "coop/copy_kill.h"
@@ -6573,4 +6575,189 @@ TEST(a_dragged_friend_follows_at_arms_length_shorter_in_front)
     CHECK(DragArmsLength(0, -90, 0, 0, 0, 30, 70, x, y) && std::fabs(y + 70) < 1e-4f);
     CHECK(DragArmsLength(60, 0, 0, 0, 0, 30, 70, x, y) && std::fabs(x - 50) < 1e-4f);  // at the side: 50
     CHECK(!DragArmsLength(0, 0, 0, 0, 0, 30, 70, x, y));                  // on top of each other: nothing to do
+}
+
+// FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md)
+
+namespace
+{
+    bool Near(coop::V3 a, coop::V3 b, float most = 1e-3f) { return coop::Length(a - b) <= most; }
+}
+
+TEST(player_arms_round_trip_quantised)
+{
+    PlayerArms in;
+    in.playerId = 2;
+    in.timeMs = 777;
+    in.valid = 0x05;  // head and right hand
+    const float head[6] = {1.5f, 10.25f, 120.0f, 0.0f, 0.8f, -0.6f};
+    const float right[9] = {20.0f, 40.0f, 100.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+    std::copy(head, head + 6, in.head);
+    std::copy(right, right + 9, in.hands[1]);
+    in.hands[0][0] = 999;  // not valid: not sent
+    Bytes b = Encode(in);
+    CHECK(b.size() == 1 + 1 + 4 + 1 + 2 * 6 + 2 * 9);
+    Reader r(b);
+    MsgType type;
+    PlayerArms out;
+    CHECK(r.Type(type) && type == MsgType::PlayerArms && Decode(r, out));
+    CHECK(out.playerId == 2 && out.timeMs == 777 && out.valid == 0x05);
+    for (int i = 0; i < 6; ++i)
+        CHECK(std::fabs(out.head[i] - head[i]) < 0.04f);
+    for (int i = 0; i < 9; ++i)
+        CHECK(std::fabs(out.hands[1][i] - right[i]) < 0.04f);
+    CHECK(out.hands[0][0] == 0);
+
+    // Far beyond reach is held at the limit, not wrapped round
+    in.valid = 0x02;
+    in.hands[0][0] = 1e9f;
+    Bytes distant = Encode(in);
+    Reader rf(distant);
+    CHECK(rf.Type(type) && Decode(rf, out) && std::fabs(out.hands[0][0] - kMaxArmReach) < 0.1f);
+}
+
+TEST(player_arms_reject_unknown_parts_and_trailing_bytes)
+{
+    PlayerArms in;
+    Bytes b = Encode(in);
+    b[6] = 0x08;
+    Reader r(b);
+    MsgType type;
+    PlayerArms out;
+    CHECK(r.Type(type) && !Decode(r, out));
+    Bytes c = Encode(in);
+    c.push_back(0);
+    Reader rc(c);
+    CHECK(rc.Type(type) && !Decode(rc, out));
+}
+
+TEST(arm_body_frame_round_trip)
+{
+    using namespace coop;
+    BodyFrame f = BodyFrame::Of({100, 200, 50}, 1.5707963f);  // facing east
+    CHECK(Near(f.forward, {1, 0, 0}) && Near(f.right, {0, -1, 0}));
+    V3 world{130, 190, 170};
+    V3 body = f.PointToBody(world);
+    CHECK(Near(body, {10, 30, 120}));
+    CHECK(Near(f.PointToWorld(body), world));
+    CHECK(Near(f.DirToWorld(f.DirToBody({0.6f, 0.8f, 0})), {0.6f, 0.8f, 0}));
+}
+
+TEST(arm_mirror_swaps_hands_and_sides)
+{
+    using namespace coop;
+    ArmPose p;
+    p.valid = ArmPose::kHead | ArmPose::kRight;
+    p.look = Normalized({0.5f, 1, 0});
+    p.hands[ArmPose::kRightHand] = {{30, 20, 150}, {0, 0, 1}, {1, 0, 0}};
+    ArmPose m = Mirrored(p);
+    CHECK(m.valid == (ArmPose::kHead | ArmPose::kLeft));
+    CHECK(Near(m.hands[ArmPose::kLeftHand].pos, {-30, 20, 150}));
+    CHECK(Near(m.hands[ArmPose::kLeftHand].up, {-1, 0, 0}));
+    CHECK(m.look.x < 0 && m.look.y > 0);
+}
+
+TEST(arm_approach_moves_part_way_and_keeps_unit_directions)
+{
+    using namespace coop;
+    ArmPose a, b;
+    a.valid = b.valid = ArmPose::kLeft;
+    a.hands[0] = {{0, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    b.hands[0] = {{10, 0, 0}, {1, 0, 0}, {0, 0, 1}};
+    ArmPose h = Approached(a, b, 0.5f);
+    CHECK(Near(h.hands[0].pos, {5, 0, 0}));
+    CHECK(std::fabs(Length(h.hands[0].aim) - 1) < 1e-4f);
+    CHECK(Near(Approached(a, b, 1).hands[0].pos, {10, 0, 0}));
+    CHECK(Near(Approached(a, b, 0).hands[0].pos, {0, 0, 0}));
+}
+
+TEST(arm_rotation_between_turns_one_direction_into_another)
+{
+    using namespace coop;
+    const V3 pairs[][2] = {{{1, 0, 0}, {0, 1, 0}}, {{0, 0, 1}, {0.3f, -0.4f, 0.5f}}, {{0, 1, 0}, {0, -1, 0}},
+                           {{1, 1, 0}, {1, 1, 0}}};
+    for (auto& ab : pairs)
+    {
+        M3 r = RotationBetween(ab[0], ab[1]);
+        CHECK(Near(r * Normalized(ab[0]), Normalized(ab[1])));
+        M3 i = r * Transposed(r);  // a rotation: its transpose undoes it
+        CHECK(std::fabs(i.m[0][0] - 1) < 1e-4f && std::fabs(i.m[1][1] - 1) < 1e-4f && std::fabs(i.m[0][1]) < 1e-4f);
+    }
+}
+
+TEST(arm_elbow_keeps_the_bones_long_and_bends_to_the_pole)
+{
+    using namespace coop;
+    V3 shoulder{0, 0, 0}, reached;
+    // Within reach: both bones keep their length, the wrist lands on the target, the elbow goes down
+    V3 target{0, 40, 0};
+    V3 elbow = ElbowFor(shoulder, target, 30, 25, {0, 0, -1}, &reached);
+    CHECK(std::fabs(Length(elbow - shoulder) - 30) < 0.01f);
+    CHECK(std::fabs(Length(reached - elbow) - 25) < 0.01f);
+    CHECK(Near(reached, target, 0.01f));
+    CHECK(elbow.z < 0);
+    // Out of reach: the arm stretches towards it
+    elbow = ElbowFor(shoulder, {0, 200, 0}, 30, 25, {0, 0, -1}, &reached);
+    CHECK(reached.y > 54.9f && reached.y < 55.0f && std::fabs(elbow.y - 30) < 0.2f);
+    // On the shoulder: no division by zero
+    elbow = ElbowFor(shoulder, shoulder, 30, 25, {0, 0, -1}, &reached);
+    CHECK(std::isfinite(elbow.x) && std::isfinite(elbow.z));
+}
+
+TEST(arms_go_from_friend_to_host_and_on_to_others_who_take_them)
+{
+    coop::Coop host, a, b;
+    CHECK(host.Host(kTestPort, "Host"));
+    CHECK(a.Join("127.0.0.1", kTestPort, "A"));
+    CHECK(b.Join("127.0.0.1", kTestPort, "B"));
+    CHECK(RunUntil({&host, &a, &b}, [&] {
+        return a.GetFriendState() == coop::FriendState::Joined && b.GetFriendState() == coop::FriendState::Joined;
+    }));
+    // Each side said it takes arms
+    CHECK(RunUntil({&host, &a, &b}, [&] {
+        size_t knowing = 0;
+        for (auto& [_, p] : host.Players())
+            knowing += p.knowsArms;
+        return knowing == 2;
+    }));
+
+    coop::ArmPose mine;
+    mine.valid = coop::ArmPose::kRight;
+    mine.hands[coop::ArmPose::kRightHand] = {{25, 40, 130}, {0, 1, 0}, {0, 0, 1}};
+    a.SetMyArms(&mine);
+    uint8_t aId = a.MyPlayerId();
+    auto got = [&](coop::Coop& side, uint8_t id) {
+        auto it = side.Remotes().find(id);
+        return it != side.Remotes().end() && it->second.armsAt != 0 &&
+               Near(it->second.arms.hands[1].pos, {25, 40, 130}, 0.1f);
+    };
+    CHECK(RunUntil({&host, &a, &b}, [&] { return got(host, aId) && got(b, aId); }));
+
+    // The host's own arms reach the friends
+    host.SetMyArms(&mine);
+    CHECK(RunUntil({&host, &a, &b}, [&] { return got(a, coop::kHostPlayerId) && got(b, coop::kHostPlayerId); }));
+
+    // Without arms any more: one message without parts clears them
+    a.SetMyArms(nullptr);
+    CHECK(RunUntil({&host, &a, &b}, [&] { return host.Remotes().at(aId).armsAt == 0 && b.Remotes().at(aId).armsAt == 0; }));
+    a.Stop();
+    b.Stop();
+}
+
+TEST(arm_sync_off_takes_and_sends_none)
+{
+    coop::Coop host, a;
+    a.SetArmSync(false);
+    CHECK(host.Host(kTestPort, "Host"));
+    CHECK(a.Join("127.0.0.1", kTestPort, "A"));
+    CHECK(RunUntil({&host, &a}, [&] { return a.GetFriendState() == coop::FriendState::Joined; }));
+    coop::ArmPose mine;
+    mine.valid = coop::ArmPose::kLeft;
+    a.SetMyArms(&mine);
+    host.SetMyArms(&mine);
+    RunUntil({&host, &a}, [] { return false; }, 500);
+    CHECK(!host.Players().begin()->second.knowsArms);
+    CHECK(host.Remotes().begin()->second.armsAt == 0);
+    CHECK(a.Remotes().at(coop::kHostPlayerId).armsAt == 0);
+    a.Stop();
 }

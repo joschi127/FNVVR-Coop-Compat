@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync.
 
 #pragma once
 
@@ -26,6 +27,9 @@ namespace game
         void Attack(uint8_t playerId, uint8_t shots, bool release = false, bool reload = false);
         bool IsStandIn(const TESObjectREFR* ref) const { return PlayerIdOf(ref) >= 0; }
         int PlayerIdOf(const TESObjectREFR* ref) const;
+        // FNVVR-Coop-Compat: arm sync. Whether the player's character may show their arms: it stands, is shown
+        // and plays no animation of its own (furniture, a kill move).
+        bool ArmsMayShow(uint8_t playerId) const;
 
     private:
         struct Entry

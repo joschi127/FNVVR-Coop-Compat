@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync).
 
 #pragma once
 
@@ -98,6 +99,7 @@ namespace net
         HealAlly = 77,
         HealRefused = 78,
         QuestCommand = 79,
+        PlayerArms = 80, // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md)
         MineChange = 63,
         ModsMatch = 48,
     };
@@ -197,6 +199,19 @@ namespace net
         uint16_t runSpeed = 0;
     };
     constexpr uint8_t kKnownPlayerStateFlags = 0x03;
+    // FNVVR-Coop-Compat: a VR player's head and hands relative to their body (x right, y forward, z up, game
+    // units from where they stand). Sent quantised: positions in 1/16 units, directions in 1/32767.
+    // Without valid parts it only says that the sender knows the message (sent once on joining).
+    struct PlayerArms
+    {
+        uint8_t playerId = 0;
+        uint32_t timeMs = 0;
+        uint8_t valid = 0;      // bit 0 head, bit 1 left hand, bit 2 right hand
+        float head[6] = {};     // position, look direction
+        float hands[2][9] = {}; // left, right: position, pointing direction, up
+    };
+    constexpr uint8_t kKnownArmParts = 0x07;
+    constexpr float kMaxArmReach = 2000.0f;
     constexpr float kMaxPitch = 1.6f;
     constexpr size_t kMaxGearItems = 32;
     constexpr uint8_t kNoCondition = 255;
@@ -320,6 +335,7 @@ namespace net
     Bytes Encode(const PlayerJoined& m);
     Bytes Encode(const PlayerLeft& m);
     Bytes Encode(const PlayerState& m);
+    Bytes Encode(const PlayerArms& m);
     Bytes Encode(const PlayerGear& m);
     Bytes Encode(const Hit& m);
     Bytes Encode(const PlayerHealth& m);
@@ -338,6 +354,7 @@ namespace net
     bool Decode(Reader& r, PlayerJoined& m);
     bool Decode(Reader& r, PlayerLeft& m);
     bool Decode(Reader& r, PlayerState& m);
+    bool Decode(Reader& r, PlayerArms& m);
     bool Decode(Reader& r, PlayerGear& m);
     bool Decode(Reader& r, Hit& m);
     bool Decode(Reader& r, PlayerHealth& m);

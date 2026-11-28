@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync).
 
 #include "net/protocol.h"
 
@@ -271,6 +272,65 @@ namespace net
             !r.F32(m.pitch) || std::fabs(m.pitch) > kMaxPitch || !r.U16(m.runSpeed) || !r.AtEnd())
             return false;
         return true;
+    }
+
+    // FNVVR-Coop-Compat: arm sync
+    namespace
+    {
+        uint16_t ArmPosition(float v)
+        {
+            float q = std::fmax(-kMaxArmReach, std::fmin(kMaxArmReach, std::isfinite(v) ? v : 0.0f)) * 16.0f;
+            return static_cast<uint16_t>(static_cast<int16_t>(std::lround(q)));
+        }
+        uint16_t ArmDirection(float v)
+        {
+            float q = std::fmax(-1.0f, std::fmin(1.0f, std::isfinite(v) ? v : 0.0f)) * 32767.0f;
+            return static_cast<uint16_t>(static_cast<int16_t>(std::lround(q)));
+        }
+        bool ArmValue(Reader& r, float scale, float& out)
+        {
+            uint16_t raw;
+            if (!r.U16(raw))
+                return false;
+            out = static_cast<int16_t>(raw) / scale;
+            return true;
+        }
+        // Three positions and directions in the order of each part's floats
+        bool ArmPart(Reader& r, float* values, int count)
+        {
+            for (int i = 0; i < count; ++i)
+                if (!ArmValue(r, i < 3 ? 16.0f : 32767.0f, values[i]))
+                    return false;
+            return true;
+        }
+    }
+
+    Bytes Encode(const PlayerArms& m)
+    {
+        Writer w(MsgType::PlayerArms);
+        w.U8(m.playerId);
+        w.U32(m.timeMs);
+        w.U8(m.valid);
+        if (m.valid & 0x01)
+            for (int i = 0; i < 6; ++i)
+                w.U16(i < 3 ? ArmPosition(m.head[i]) : ArmDirection(m.head[i]));
+        for (int h = 0; h < 2; ++h)
+            if (m.valid & (0x02 << h))
+                for (int i = 0; i < 9; ++i)
+                    w.U16(i < 3 ? ArmPosition(m.hands[h][i]) : ArmDirection(m.hands[h][i]));
+        return w.Take();
+    }
+
+    bool Decode(Reader& r, PlayerArms& m)
+    {
+        if (!r.U8(m.playerId) || !r.U32(m.timeMs) || !r.U8(m.valid) || (m.valid & ~kKnownArmParts) != 0)
+            return false;
+        if ((m.valid & 0x01) && !ArmPart(r, m.head, 6))
+            return false;
+        for (int h = 0; h < 2; ++h)
+            if ((m.valid & (0x02 << h)) && !ArmPart(r, m.hands[h], 9))
+                return false;
+        return r.AtEnd();
     }
 
     bool Decode(Reader& r, PlayerGear& m)

@@ -1,0 +1,350 @@
+// FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat), based on New Vegas Co-op by Zyrcxies
+// (https://github.com/Zyrcxies/NewVegasCoop). Licence: see LICENSE (same licence as New Vegas Co-op).
+
+#include "game/arm_sync.h"
+
+#include "coop/clock.h"
+#include "game/addresses.h"
+#include "game/internal.h"
+#include "log.h"
+#include "nvse/GameObjects.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <mutex>
+#include <windows.h>
+
+namespace game
+{
+    namespace
+    {
+        using coop::ArmPose;
+        using coop::BodyFrame;
+        using coop::M3;
+        using coop::V3;
+
+        // The game's step after an actor's animation (Actor::HandlePostAnimationActions, __thiscall, no
+        // argument) and the two places that call it for other actors than the player: an actor's own update,
+        // and the update of the process lists. Found in the running game (FNVVR-Coop-Compat run c75).
+        constexpr uintptr_t kPostAnimation = 0x008BA600;
+        constexpr uintptr_t kPostAnimationActorCall = 0x00947A25;
+        constexpr uintptr_t kPostAnimationListCall = 0x00978269;
+
+        // Scene graph (NiAVObject): name, parent, local rotation (row-major, world = parent * local), world
+        // rotation and translation; NiNode's children (entries, used size) and its GetAsNiNode vtable slot
+        constexpr uint32_t kName = 0x08, kParent = 0x18, kLocalRotate = 0x34, kWorldRotate = 0x68,
+                           kWorldTranslate = 0x8C, kChildren = 0xA0, kChildCount = 0xA6, kAsNodeSlot = 0x0C;
+
+        constexpr float kWristBehindGrip = 6.0f;     // game units from the controller's grip back to the wrist
+        constexpr float kMostLookYaw = 1.31f;        // 75 degrees each way from the body
+        constexpr float kMostLookPitch = 1.05f;      // 60 degrees up or down
+
+        enum Bone { kLeftUpper, kLeftFore, kLeftHand, kLeftFinger, kRightUpper, kRightFore, kRightHand, kRightFinger,
+                    kHead, kBones };
+        const char* const kBoneNames[kBones] = {"Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand",
+            "Bip01 L Finger2", "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand", "Bip01 R Finger2", "Bip01 Head"};
+
+        struct Slot
+        {
+            TESObjectREFR* ref = nullptr;
+            void* root = nullptr;
+            std::array<char*, kBones> bones{};
+            ArmPose pose;
+            float weight = 0;
+            bool weaponOut = false;
+        };
+
+        std::mutex g_mutex;
+        std::array<Slot, 4> g_slots;
+        std::atomic<bool> g_any{false};
+        uintptr_t g_actorCallWas = 0, g_listCallWas = 0;
+        std::atomic<int> g_saidThread{0};
+
+        template <typename T> T& Field(char* node, uint32_t at) { return *reinterpret_cast<T*>(node + at); }
+
+        M3 ReadRotation(char* node, uint32_t at)
+        {
+            M3 r;
+            std::memcpy(r.m, node + at, sizeof(r.m));
+            return r;
+        }
+        V3 WorldPos(char* node)
+        {
+            const float* t = reinterpret_cast<const float*>(node + kWorldTranslate);
+            return {t[0], t[1], t[2]};
+        }
+
+        void UpdateNode(char* node)
+        {
+            struct { float time = 0; uint8_t flags[12] = {}; } update;
+            using Fn = void(__thiscall*)(void*, void*);
+            reinterpret_cast<Fn>(addr::kNiAVObjectUpdate)(node, &update);
+        }
+
+        // Turns a bone in the world and updates it and what hangs on it
+        void SetWorldRotation(char* node, const M3& world)
+        {
+            char* parent = Field<char*>(node, kParent);
+            if (!parent)
+                return;
+            M3 local = Transposed(ReadRotation(parent, kWorldRotate)) * world;
+            std::memcpy(node + kLocalRotate, local.m, sizeof(local.m));
+            UpdateNode(node);
+        }
+
+        // Turns a bone so that the way to its child points along a direction
+        void Swing(char* node, V3 childPos, V3 direction)
+        {
+            V3 now = childPos - WorldPos(node);
+            if (coop::Length(now) < 1e-3f || coop::Length(direction) < 1e-3f)
+                return;
+            SetWorldRotation(node, coop::RotationBetween(now, direction) * ReadRotation(node, kWorldRotate));
+        }
+
+        char* AsNode(char* object)
+        {
+            using Fn = char*(__thiscall*)(char*);
+            void** vtable = *reinterpret_cast<void***>(object);
+            return reinterpret_cast<Fn>(vtable[kAsNodeSlot / 4])(object);
+        }
+
+        void FindBones(char* node, std::array<char*, kBones>& out, int depth)
+        {
+            if (!node || depth > 40)
+                return;
+            const char* name = Field<const char*>(node, kName);
+            if (name)
+                for (int i = 0; i < kBones; ++i)
+                    if (!out[i] && _stricmp(name, kBoneNames[i]) == 0)
+                        out[i] = node;
+            char** children = Field<char**>(node, kChildren);
+            uint16_t count = Field<uint16_t>(node, kChildCount);
+            for (uint16_t i = 0; children && i < count && i < 256; ++i)
+                if (children[i])
+                    if (char* child = AsNode(children[i]))
+                        FindBones(child, out, depth + 1);
+        }
+
+        // The direction the character's animation aims or looks: its heading, tilted by its pitch (down positive)
+        V3 AnimatedAim(const BodyFrame& body, float pitch)
+        {
+            return body.forward * std::cos(pitch) - body.up * std::sin(pitch);
+        }
+
+        void MoveArm(const Slot& s, const BodyFrame& body, int hand, float pitch)
+        {
+            char* upper = s.bones[hand ? kRightUpper : kLeftUpper];
+            char* fore = s.bones[hand ? kRightFore : kLeftFore];
+            char* wrist = s.bones[hand ? kRightHand : kLeftHand];
+            char* finger = s.bones[hand ? kRightFinger : kLeftFinger];
+            if (!upper || !fore || !wrist)
+                return;
+            const ArmPose::Hand& h = s.pose.hands[hand];
+            V3 shoulder = WorldPos(upper), elbow0 = WorldPos(fore), wrist0 = WorldPos(wrist);
+            float upperLength = coop::Length(elbow0 - shoulder), lowerLength = coop::Length(wrist0 - elbow0);
+            if (upperLength < 1 || lowerLength < 1)
+                return;
+            M3 handAnimated = ReadRotation(wrist, kWorldRotate);
+            V3 aim = body.DirToWorld(h.aim);
+            V3 target = body.PointToWorld(h.pos) - aim * kWristBehindGrip;
+            // The elbow hangs down, a little out to its side and back
+            V3 pole = body.DirToWorld({hand ? 0.6f : -0.6f, -0.4f, -1.0f});
+            V3 reached;
+            V3 elbow = coop::ElbowFor(shoulder, target, upperLength, lowerLength, pole, &reached);
+            elbow = coop::Lerp(elbow0, elbow, s.weight);
+            reached = coop::Lerp(wrist0, reached, s.weight);
+
+            Swing(upper, WorldPos(fore), elbow - shoulder);
+            Swing(fore, WorldPos(wrist), reached - WorldPos(fore));
+            if (hand == ArmPose::kRightHand && s.weaponOut)
+            {
+                // The weapon turns from where the animation aims it to where the hand points
+                V3 animated = AnimatedAim(body, pitch);
+                V3 wanted = coop::Normalized(coop::Lerp(animated, aim, s.weight), animated);
+                SetWorldRotation(wrist, coop::RotationBetween(animated, wanted) * handAnimated);
+            }
+            else if (finger)
+            {
+                V3 now = coop::Normalized(WorldPos(finger) - WorldPos(wrist));
+                Swing(wrist, WorldPos(finger), coop::Normalized(coop::Lerp(now, aim, s.weight), now));
+            }
+        }
+
+        void MoveHead(const Slot& s, const BodyFrame& body, float pitch)
+        {
+            char* head = s.bones[kHead];
+            if (!head)
+                return;
+            V3 look = coop::Normalized(s.pose.look);
+            float yaw = std::atan2(look.x, look.y), up = std::asin(std::fmax(-1.0f, std::fmin(1.0f, look.z)));
+            yaw = std::fmax(-kMostLookYaw, std::fmin(kMostLookYaw, yaw));
+            up = std::fmax(-kMostLookPitch, std::fmin(kMostLookPitch, up));
+            V3 wanted = body.DirToWorld({std::sin(yaw) * std::cos(up), std::cos(yaw) * std::cos(up), std::sin(up)});
+            V3 animated = AnimatedAim(body, pitch);
+            wanted = coop::Normalized(coop::Lerp(animated, wanted, s.weight), animated);
+            SetWorldRotation(head, coop::RotationBetween(animated, wanted) * ReadRotation(head, kWorldRotate));
+        }
+
+        void Apply(TESObjectREFR* actor)
+        {
+            if (!g_any.load(std::memory_order_relaxed))
+                return;
+            Slot s;
+            {
+                std::lock_guard lock(g_mutex);
+                auto it = std::find_if(g_slots.begin(), g_slots.end(), [&](const Slot& x) { return x.ref == actor; });
+                if (it == g_slots.end() || it->weight <= 0)
+                    return;
+                s = *it;
+            }
+            NoteThread("Arm sync", g_saidThread);
+            void* root = actor->GetNiNode();
+            if (!root || root != s.root)
+                return;
+            BodyFrame body = BodyFrame::Of({actor->posX, actor->posY, actor->posZ}, actor->rotZ);
+            float pitch = actor->rotX;
+            if (s.pose.valid & ArmPose::kLeft)
+                MoveArm(s, body, ArmPose::kLeftHand, pitch);
+            if (s.pose.valid & ArmPose::kRight)
+                MoveArm(s, body, ArmPose::kRightHand, pitch);
+            if (s.pose.valid & ArmPose::kHead)
+                MoveHead(s, body, pitch);
+        }
+
+        void __fastcall AfterActorAnimation(TESObjectREFR* actor, void*)
+        {
+            reinterpret_cast<void(__thiscall*)(void*)>(g_actorCallWas)(actor);
+            Apply(actor);
+        }
+
+        void __fastcall AfterListAnimation(TESObjectREFR* actor, void*)
+        {
+            reinterpret_cast<void(__thiscall*)(void*)>(g_listCallWas)(actor);
+            Apply(actor);
+        }
+    }
+
+    bool InstallArmSync()
+    {
+        // Both sites must call the game's function or another plugin's that passes on: ours goes first
+        auto target = [](uintptr_t site) -> uintptr_t {
+            const uint8_t* at = reinterpret_cast<const uint8_t*>(site);
+            if (at[0] != 0xE8)
+                return 0;
+            int32_t rel;
+            std::memcpy(&rel, at + 1, 4);
+            return site + 5 + rel;
+        };
+        if (!target(kPostAnimationActorCall) || !target(kPostAnimationListCall))
+            return false;
+        if (target(kPostAnimationActorCall) != kPostAnimation || target(kPostAnimationListCall) != kPostAnimation)
+            LOG_INFO("Arm sync: another plugin hooks the game's step after animations too; ours goes first and passes on");
+        g_actorCallWas = HookCall(kPostAnimationActorCall, reinterpret_cast<const void*>(&AfterActorAnimation));
+        g_listCallWas = HookCall(kPostAnimationListCall, reinterpret_cast<const void*>(&AfterListAnimation));
+        return g_actorCallWas && g_listCallWas;
+    }
+
+    bool ReadMyArms(const coop::Pose& me, ArmPose& out, uint32_t now)
+    {
+        struct Export
+        {
+            uint32_t size, frame, valid;
+            float head[9];
+            float hands[2][9];
+        };
+        using Fn = int(__stdcall*)(Export*);
+        static Fn s_fn = nullptr;
+        static uint32_t s_nextLook = 0;
+        static bool s_said = false;
+        if (!s_fn && coop::IsDue(now, s_nextLook))
+        {
+            s_nextLook = now + 5000;
+            if (HMODULE d3d9 = GetModuleHandleA("d3d9.dll"))
+                s_fn = reinterpret_cast<Fn>(GetProcAddress(d3d9, "FNVVR_BodyPose"));
+            if (s_fn && !s_said)
+            {
+                s_said = true;
+                LOG_INFO("Arm sync: FNVVR gives the head and hands; others see them on this player's character");
+            }
+        }
+        Export e{sizeof(Export)};
+        if (!s_fn || s_fn(&e) != 1)
+            return false;
+        BodyFrame body = BodyFrame::Of({me.x, me.y, me.z}, me.heading);
+        auto v = [](const float* f) { return V3{f[0], f[1], f[2]}; };
+        out = ArmPose{};
+        if (e.valid & 0x01)
+        {
+            out.head = body.PointToBody(v(e.head));
+            out.look = coop::Normalized(body.DirToBody(v(e.head + 3)));
+            out.valid |= ArmPose::kHead;
+        }
+        for (int h = 0; h < 2; ++h)
+            if (e.valid & (0x02u << h))
+            {
+                out.hands[h] = {body.PointToBody(v(e.hands[h])), coop::Normalized(body.DirToBody(v(e.hands[h] + 3))),
+                    coop::Normalized(body.DirToBody(v(e.hands[h] + 6)), {0, 0, 1})};
+                out.valid |= h ? ArmPose::kRight : ArmPose::kLeft;
+            }
+        return out.valid != 0;
+    }
+
+    void SetCharacterArms(TESObjectREFR* ref, const ArmPose& pose, float weight, bool weaponOut)
+    {
+        if (!ref)
+            return;
+        // Only a character still in the game is looked at: one being stopped may be gone already
+        void* root = weight > 0 ? ref->GetNiNode() : nullptr;
+        std::lock_guard lock(g_mutex);
+        Slot* slot = nullptr;
+        for (Slot& s : g_slots)
+            if (s.ref == ref)
+                slot = &s;
+        if (weight <= 0 || !root)
+        {
+            if (slot)
+                *slot = Slot{};
+        }
+        else
+        {
+            if (!slot)
+                for (Slot& s : g_slots)
+                    if (!s.ref)
+                    {
+                        slot = &s;
+                        break;
+                    }
+            if (!slot)
+                return;
+            if (slot->ref != ref || slot->root != root)
+            {
+                *slot = Slot{};
+                slot->ref = ref;
+                slot->root = root;
+                FindBones(static_cast<char*>(root), slot->bones, 0);
+                int found = 0;
+                for (char* b : slot->bones)
+                    found += b != nullptr;
+                LOG_INFO("Arm sync: %08X's skeleton has %d of %d bones%s", ref->refID, found, kBones,
+                    slot->bones[kLeftUpper] && slot->bones[kRightUpper] ? "" : " (no arms: left as animated)");
+            }
+            slot->pose = pose;
+            slot->weight = weight > 1 ? 1 : weight;
+            slot->weaponOut = weaponOut;
+        }
+        bool any = false;
+        for (const Slot& s : g_slots)
+            any |= s.ref != nullptr;
+        g_any.store(any, std::memory_order_relaxed);
+    }
+
+    void ForgetCharacterArms()
+    {
+        std::lock_guard lock(g_mutex);
+        g_slots = {};
+        g_any.store(false, std::memory_order_relaxed);
+    }
+}

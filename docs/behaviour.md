@@ -80,6 +80,24 @@ gesture decides instead of `iVoiceChatMode` (open mic is ignored, so toggling ca
 (`bVoiceChat = 1`). Without FNVVR, or with the gesture off, nothing changes. The log says once which of the two
 decides ("Voice: FNVVR's voice gesture switches talking ...").
 
+## A VR player's arms and head
+
+Others see where a VR player's hands and head are: their character points, waves, aims sideways and looks around
+as they do in the headset, while walking, sneaking and the rest stay the game's animations. Needs FNVVR (VR mod)
+with its export `FNVVR_BodyPose` on the VR player's PC and this build on the PCs that should see it (the
+original New Vegas Co-op ignores it). The arms blend back to the animation while the character is down, sits, plays
+an animation of its own, or is far away.
+
+| Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
+|---|---|---|
+| `ArmSync` | 1 | 0: neither send this player's arms nor take others' (from the next join) |
+| `ArmSyncRange` | 3000 | Arms and heads move only on characters closer than this, game units |
+
+To check it alone: `fakefriend ... arms` stands facing you and shows a series of named poses (its log says which,
+"Arms: now pointing to his left with the left hand"); `fakefriend ... mirror` sends your own arms back as a mirror
+image. Decision and alternatives: [ADR 0002](adr/0002-arm-sync.md). Test state: unit tests; emulator and headset
+pending.
+
 ## Testing with fakefriend
 
 [tools/coop_test.py](../tools/coop_test.py) runs co-op without a second person or game copy: it sets `NVCoop.ini`

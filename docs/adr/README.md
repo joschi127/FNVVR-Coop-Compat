@@ -20,3 +20,4 @@ how the two mods relate live in the FNVVR repository: [joschi127/FNVVR docs/adr]
 | No. | Title | Status |
 |---|---|---|
 | [0001](0001-drag-at-arms-length.md) | Dragging a downed friend at arm's length | Accepted |
+| [0002](0002-arm-sync.md) | Arm sync: a VR player's arms and head on their character | Accepted (prototype) |

@@ -57,6 +57,7 @@ target_link_libraries(nvcoop_core PUBLIC enet)
 # The plugin the game loads
 add_library(NVCoop SHARED
     src/main.cpp
+    src/game/arm_sync.cpp
     src/linked_saves.cpp
     src/teleporter.cpp
     src/downed.cpp

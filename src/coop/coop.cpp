@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync.
 
 #include "coop/coop.h"
 
@@ -231,6 +232,7 @@ namespace coop
                 m_net->Send(1, Encode(PlayerAnim{m_myId, m_myAnim}));
         }
         SendMyPose(now);
+        SendMyArms(now);
         SendMyGear();
         SendMyHealth(now);
         if (m_role == Role::Host)
@@ -449,6 +451,22 @@ namespace coop
                     state.runSpeed},
                 GetTickCount());
             SendToJoined(Encode(state), false, peer);
+            return;
+        }
+
+        if (type == MsgType::PlayerArms)
+        {
+            // FNVVR-Coop-Compat: arm sync; passed on only to those who take them
+            PlayerArms m;
+            if (!Decode(r, m))
+                return;
+            player.knowsArms = true;
+            m.playerId = player.id;
+            HeardArms(m);
+            Bytes out = Encode(m);
+            for (auto& [otherPeer, other] : m_players)
+                if (other.joined && other.knowsArms && otherPeer != peer)
+                    m_net->Send(otherPeer, out, false);
             return;
         }
 
@@ -1031,6 +1049,9 @@ namespace coop
             for (const std::string& mod : m_questMods)
                 LOG_INFO("Quests: the host's game runs %s's quests too", mod.c_str());
             m_gearToSend = true;
+            m_hostKnowsArms = false;
+            m_sentNoArms = true;
+            AnnounceArms(1);
             LOG_INFO("Joined %s's game as player %u", welcome.hostName.c_str(), m_myId);
         }
         else if (type == MsgType::ModFiles)
@@ -1127,6 +1148,16 @@ namespace coop
                 it->second.motion.Add(m.timeMs, Pose{m.space, m.x, m.y, m.z, m.heading, m.flags, m.moves, m.pitch,
                     m.runSpeed},
                     GetTickCount());
+        }
+        else if (type == MsgType::PlayerArms)
+        {
+            // FNVVR-Coop-Compat: arm sync
+            PlayerArms m;
+            if (!Decode(r, m))
+                return;
+            m_hostKnowsArms = true;
+            if (m.playerId != m_myId)
+                HeardArms(m);
         }
         else if (type == MsgType::NpcStates)
         {
@@ -2173,6 +2204,7 @@ namespace coop
         LOG_INFO("%s joined as player %u", player.name.c_str(), player.id);
 
         m_net->Send(peer, Encode(PlayerJoined{kHostPlayerId, m_myName}));
+        AnnounceArms(peer);
         for (auto& [otherPeer, other] : m_players)
             if (other.joined && otherPeer != peer)
                 m_net->Send(peer, Encode(PlayerJoined{other.id, other.name}));
@@ -2555,6 +2587,106 @@ namespace coop
             m_net->Send(1, Encode(state), false);
         m_sentPose = m_myPose;
         m_lastPoseSent = now;
+    }
+
+    // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md)
+    namespace
+    {
+        PlayerArms ToMessage(uint8_t id, uint32_t now, const ArmPose& a)
+        {
+            PlayerArms m;
+            m.playerId = id;
+            m.timeMs = now;
+            m.valid = a.valid & kKnownArmParts;
+            const V3 head[2] = {a.head, a.look};
+            for (int i = 0; i < 2; ++i)
+                m.head[i * 3] = head[i].x, m.head[i * 3 + 1] = head[i].y, m.head[i * 3 + 2] = head[i].z;
+            for (int h = 0; h < 2; ++h)
+            {
+                const V3 hand[3] = {a.hands[h].pos, a.hands[h].aim, a.hands[h].up};
+                for (int i = 0; i < 3; ++i)
+                    m.hands[h][i * 3] = hand[i].x, m.hands[h][i * 3 + 1] = hand[i].y, m.hands[h][i * 3 + 2] = hand[i].z;
+            }
+            return m;
+        }
+
+        ArmPose FromMessage(const PlayerArms& m)
+        {
+            auto v = [](const float* f) { return V3{f[0], f[1], f[2]}; };
+            ArmPose a;
+            a.valid = m.valid;
+            a.head = v(m.head);
+            a.look = Normalized(v(m.head + 3));
+            for (int h = 0; h < 2; ++h)
+                a.hands[h] = {v(m.hands[h]), Normalized(v(m.hands[h] + 3)), Normalized(v(m.hands[h] + 6), {0, 0, 1})};
+            return a;
+        }
+
+        bool ArmsMoved(const ArmPose& a, const ArmPose& b)
+        {
+            if (a.valid != b.valid)
+                return true;
+            auto apart = [](V3 p, V3 q, float most) { return Length(p - q) > most; };
+            if ((a.valid & ArmPose::kHead) && (apart(a.head, b.head, 0.5f) || apart(a.look, b.look, 0.01f)))
+                return true;
+            for (int h = 0; h < 2; ++h)
+                if ((a.valid & (ArmPose::kLeft << h)) && (apart(a.hands[h].pos, b.hands[h].pos, 0.5f) ||
+                    apart(a.hands[h].aim, b.hands[h].aim, 0.01f) || apart(a.hands[h].up, b.hands[h].up, 0.02f)))
+                    return true;
+            return false;
+        }
+    }
+
+    void Coop::SetMyArms(const ArmPose* arms)
+    {
+        m_hasMyArms = arms && (arms->valid & ArmPose::kAll) != 0;
+        if (m_hasMyArms)
+            m_myArms = *arms;
+    }
+
+    void Coop::AnnounceArms(PeerId peer)
+    {
+        // No parts: only says that we take them. Unknown to the original mod, which logs it once and goes on.
+        if (!m_armSync)
+            return;
+        PlayerArms none;
+        none.playerId = m_role == Role::Host ? kHostPlayerId : m_myId;
+        none.timeMs = GetTickCount();
+        m_net->Send(peer, Encode(none));
+    }
+
+    void Coop::HeardArms(const PlayerArms& m)
+    {
+        auto it = m_remotes.find(m.playerId);
+        if (it == m_remotes.end())
+            return;
+        it->second.arms = FromMessage(m);
+        it->second.armsAt = m.valid ? GetTickCount() : 0;
+    }
+
+    void Coop::SendMyArms(uint32_t now)
+    {
+        if (!InGame() || !m_armSync)
+            return;
+        if (!m_hasMyArms && m_sentNoArms)
+            return;
+        bool moved = !m_hasMyArms || m_sentNoArms || ArmsMoved(m_myArms, m_sentArms);
+        if (m_hasMyArms && m_lastArmsSent != 0 && now - m_lastArmsSent < (moved ? kPoseIntervalMs : kIdlePoseIntervalMs))
+            return;
+
+        ArmPose none;
+        Bytes data = Encode(ToMessage(m_role == Role::Host ? kHostPlayerId : m_myId, now, m_hasMyArms ? m_myArms : none));
+        if (m_role == Role::Host)
+        {
+            for (auto& [peer, p] : m_players)
+                if (p.joined && p.knowsArms)
+                    m_net->Send(peer, data, false);
+        }
+        else if (m_hostKnowsArms)
+            m_net->Send(1, data, false);
+        m_sentArms = m_myArms;
+        m_sentNoArms = !m_hasMyArms;
+        m_lastArmsSent = now;
     }
 
     void Coop::SetNpcs(uint32_t space, std::vector<NpcState> npcs)

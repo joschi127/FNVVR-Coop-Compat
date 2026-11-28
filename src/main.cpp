@@ -53,6 +53,7 @@
 #include "game/quests.h"
 #include "game/npcs.h"
 #include "game/standins.h"
+#include "game/arm_sync.h"
 #include "log.h"
 #include "version.h"
 #include "plugin.h"
@@ -130,6 +131,7 @@
     uint32_t g_nextPartyPerks = 0, g_nextKillLoot = 0;
     uint8_t g_partyPerksLogged = 0xFF, g_othersPerksLogged = 0xFF;
     bool g_fovAfterLoad = false;
+    bool g_armSyncHooked = false;  // FNVVR-Coop-Compat: arm sync
 
     struct HeldTo { uint8_t player; TESObjectREFR* target; };
     std::map<uint32_t, HeldTo> g_forced;
@@ -1038,6 +1040,71 @@ namespace
         g_worldLoaded = true;
         g_startSoon = true;
         g_nextIntroCheck = GetTickCount() + 1000;
+    }
+
+    // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md). Sends this player's head and hands from FNVVR, and
+    // moves other players' characters to theirs: smoothed, faded in and out over a third of a second.
+    void UpdateArmSync(uint32_t now, const coop::Pose& me)
+    {
+        constexpr uint32_t kStaleMs = 2500;     // longer than the idle resend (1 s)
+        constexpr float kSmoothSeconds = 0.06f;
+        constexpr float kFadeSeconds = 0.3f;
+        struct Shown
+        {
+            TESObjectREFR* ref = nullptr;
+            coop::ArmPose pose;
+            float weight = 0;
+        };
+        static std::map<uint8_t, Shown> s_shown;
+        static uint32_t s_last = now;
+        static bool s_had = false;
+        float dt = std::fmin(0.25f, (now - s_last) / 1000.0f);
+        s_last = now;
+
+        coop::ArmPose mine;
+        bool have = g_config.armSync && g_coop.InGame() && game::ReadMyArms(me, mine, now);
+        g_coop.SetMyArms(have ? &mine : nullptr);
+
+        if (!g_armSyncHooked || !g_coop.InGame() || !g_worldLoaded)
+        {
+            if (s_had)
+                game::ForgetCharacterArms();
+            s_had = false;
+            s_shown.clear();
+            return;
+        }
+        s_had = true;
+        float share = 1 - std::exp(-dt / kSmoothSeconds);
+        for (auto it = s_shown.begin(); it != s_shown.end();)
+            if (!g_coop.Remotes().count(it->first))
+            {
+                game::SetCharacterArms(it->second.ref, it->second.pose, 0, false);
+                it = s_shown.erase(it);
+            }
+            else
+                ++it;
+        for (const auto& [id, remote] : g_coop.Remotes())
+        {
+            Shown& s = s_shown[id];
+            TESObjectREFR* ref = g_standIns.Character(id);
+            if (ref != s.ref)
+            {
+                if (s.ref)
+                    game::SetCharacterArms(s.ref, s.pose, 0, false);
+                s = Shown{ref};
+            }
+            coop::Pose pose;
+            bool known = remote.motion.Sample(now, pose);
+            bool fresh = remote.armsAt != 0 && now - remote.armsAt < kStaleMs;
+            bool close = known && pose.space == me.space && std::hypot(pose.x - me.x, pose.y - me.y) < g_config.armSyncRange;
+            bool show = ref && fresh && close && g_standIns.ArmsMayShow(id);
+            if (fresh)
+                s.pose = s.pose.valid ? coop::Approached(s.pose, remote.arms, share) : remote.arms;
+            float step = dt / kFadeSeconds;
+            s.weight = show ? std::fmin(1.0f, s.weight + step) : std::fmax(0.0f, s.weight - step);
+            if (ref)
+                game::SetCharacterArms(ref, s.pose, s.weight, known && (pose.flags & coop::Pose::kWeaponOut));
+        }
     }
 
     void FollowGroup(uint32_t now)
@@ -2267,6 +2334,7 @@ namespace
             g_cutscene = false;
             g_standIns.RemoveAll();
         }
+        UpdateArmSync(now, me);
         g_partClock.Done(kPartPlayers);
         game::UpdateFarCells(now);
         {
@@ -2475,6 +2543,15 @@ namespace
                 LOG_WARN("Main menu: couldn't add Host Co-op and Join Co-op (another plugin changed it?)");
             g_dialogue.Install(g_coop, g_npcs, g_progress);
             g_terminals.Install(g_coop, g_progress);
+            g_coop.SetArmSync(g_config.armSync);  // FNVVR-Coop-Compat
+            if (g_config.armSync)
+            {
+                g_armSyncHooked = game::InstallArmSync();
+                if (g_armSyncHooked)
+                    LOG_INFO("Arm sync: hooked the step after animations (VR players' arms and heads)");
+                else
+                    LOG_WARN("Arm sync: the game's step after animations isn't as expected; others' arms stay animated");
+            }
             game::InstallFarCellGuard();
             if (game::InstallAllyDetectionSkip())
                 LOG_INFO("Sneak: other players' characters don't count as seeing you (hooked the sneak meter's teammate check)");

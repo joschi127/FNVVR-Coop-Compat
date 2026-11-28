@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance setting.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance and ArmSync settings.
 
 #include "config.h"
 #include "log.h"
@@ -236,6 +236,8 @@ Config Config::Load(const std::string& iniPath)
     c.borderless = Read(iniPath, "Borderless", "1") != "0";
     c.dragDistanceFront = Number(Read(iniPath, "DragDistanceFront", "30"), 0, 300, 30);  // FNVVR-Coop-Compat
     c.dragDistanceBack = Number(Read(iniPath, "DragDistanceBack", "70"), 0, 300, 70);    // FNVVR-Coop-Compat
+    c.armSync = Read(iniPath, "ArmSync", "1") != "0";                                      // FNVVR-Coop-Compat
+    c.armSyncRange = Number(Read(iniPath, "ArmSyncRange", "3000"), 0, 20000, 3000);        // FNVVR-Coop-Compat
     c.desyncNotices = Read(iniPath, "DesyncNotices", "1") != "0";
     c.syncRadio = Read(iniPath, "SyncRadio", "1") != "0";
     c.chat = Read(iniPath, "Chat", "1") != "0";

@@ -1,4 +1,5 @@
 #include "coop/coop.h"
+#include "coop/arm_pose.h"
 #include "coop/clock.h"
 #include "log.h"
 
@@ -38,7 +39,8 @@ namespace
     class Walker
     {
     public:
-        Walker(bool still, bool startFar) : m_still(still), m_far(startFar) {}
+        // facing (FNVVR-Coop-Compat, arm sync): stand still a couple of steps in front of the other player, facing them
+        Walker(bool still, bool startFar, bool facing = false) : m_still(still || facing), m_far(startFar), m_facing(facing) {}
 
         void Update(coop::Coop& coop, uint32_t now)
         {
@@ -99,6 +101,14 @@ namespace
     private:
         coop::Pose Start(coop::Pose them) const
         {
+            if (m_facing)
+            {
+                them.x += 150 * std::sin(them.heading);
+                them.y += 150 * std::cos(them.heading);
+                them.heading = std::fmod(them.heading + 3.1415927f, 6.2831853f);
+                them.flags = 0;
+                return them;
+            }
             if (m_far)
             {
                 them.x += 2500 * std::sin(them.heading);
@@ -120,6 +130,7 @@ namespace
 
         bool m_still;
         bool m_far;
+        bool m_facing = false;
         coop::Pose m_start;
         bool m_hasStart = false;
         float m_walked = 0;
@@ -127,6 +138,134 @@ namespace
         uint32_t m_lastNow = 0;
         size_t m_phase = SIZE_MAX;
     };
+
+    // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md). "arms" shows a series of arm and head poses, each
+    // named in the log ("Arms: now ..."), so that someone in VR can check what they see; "mirror" sends back the
+    // other player's own arms as a mirror image. Positions are in game units from where the fake friend stands
+    // (x right, y forward, z up).
+    namespace arms
+    {
+        using coop::ArmPose;
+        using coop::V3;
+
+        const V3 kHead{0, 2, 118};
+        const V3 kDown{0, 0, -1}, kForward{0, 1, 0}, kUp{0, 0, 1}, kLeft{-1, 0, 0}, kRight{1, 0, 0};
+
+        ArmPose Pose(ArmPose::Hand left, ArmPose::Hand right, V3 look = {0, 1, 0})
+        {
+            ArmPose p;
+            p.valid = ArmPose::kAll;
+            p.head = kHead;
+            p.look = coop::Normalized(look);
+            p.hands[ArmPose::kLeftHand] = left;
+            p.hands[ArmPose::kRightHand] = right;
+            return p;
+        }
+        ArmPose::Hand Hand(V3 pos, V3 aim, V3 up = {0, 0, 1}) { return {pos, coop::Normalized(aim), coop::Normalized(up)}; }
+        ArmPose::Hand LeftRest() { return Hand({-22, 4, 72}, kDown, kForward); }
+        ArmPose::Hand RightRest() { return Hand({22, 4, 72}, kDown, kForward); }
+
+        struct Phase
+        {
+            const char* name;
+            uint32_t ms;
+            ArmPose (*pose)(float seconds);
+        };
+        const Phase kPhases[] = {
+            {"standing, arms down", 4000, [](float) { return Pose(LeftRest(), RightRest()); }},
+            {"pointing forward with the right hand", 4000,
+             [](float) { return Pose(LeftRest(), Hand({14, 62, 106}, kForward)); }},
+            {"pointing to his left with the left hand", 4000,
+             [](float) { return Pose(Hand({-62, 12, 106}, kLeft), RightRest()); }},
+            {"pointing to his right with the right hand", 4000,
+             [](float) { return Pose(LeftRest(), Hand({62, 12, 106}, kRight)); }},
+            {"pointing up with the right hand", 4000,
+             [](float) { return Pose(LeftRest(), Hand({18, 10, 162}, kUp, {0, -1, 0})); }},
+            {"waving with the right hand", 5000,
+             [](float t) { return Pose(LeftRest(), Hand({34 + 14 * std::sin(t * 7.0f), 14, 142}, kUp, {0, -1, 0})); }},
+            {"both arms out to the sides", 4000,
+             [](float) { return Pose(Hand({-66, 0, 104}, kLeft), Hand({66, 0, 104}, kRight)); }},
+            {"hands together in front of the chest", 4000,
+             [](float) { return Pose(Hand({-4, 30, 96}, kForward, kRight), Hand({4, 30, 96}, kForward, kLeft)); }},
+            {"aiming forward with the right hand", 4000,
+             [](float) { return Pose(LeftRest(), Hand({12, 52, 112}, kForward)); }},
+            {"reaching down to the floor with the right hand", 4000,
+             [](float) { return Pose(LeftRest(), Hand({20, 34, 28}, {0, 0.3f, -1})); }},
+            {"looking to his left, then to his right", 6000,
+             [](float t) {
+                 float yaw = 1.0f * std::sin(t * 1.6f);
+                 return Pose(LeftRest(), RightRest(), {-std::sin(yaw), std::cos(yaw), 0});
+             }},
+            {"nodding", 4000,
+             [](float t) {
+                 float pitch = 0.45f * std::sin(t * 5.0f);
+                 return Pose(LeftRest(), RightRest(), {0, std::cos(pitch), std::sin(pitch)});
+             }},
+        };
+        constexpr uint32_t kBlendMs = 600;
+
+        class Show
+        {
+        public:
+            void Update(coop::Coop& coop, uint32_t now)
+            {
+                if (!coop.InGame())
+                    return;
+                if (!m_started)
+                {
+                    m_started = true;
+                    m_startedAt = now;
+                }
+                uint32_t cycleMs = 0;
+                for (const Phase& p : kPhases)
+                    cycleMs += p.ms;
+                uint32_t t = (now - m_startedAt) % cycleMs;
+                size_t index = 0;
+                while (t >= kPhases[index].ms)
+                    t -= kPhases[index++].ms;
+                if (index != m_phase)
+                {
+                    m_from = m_last;
+                    m_phase = index;
+                    LOG_INFO("Arms: now %s", kPhases[index].name);
+                }
+                ArmPose want = kPhases[index].pose(t / 1000.0f);
+                m_last = m_from.valid && t < kBlendMs ? coop::Approached(m_from, want, t / float(kBlendMs)) : want;
+                coop.SetMyArms(&m_last);
+            }
+
+        private:
+            bool m_started = false;
+            uint32_t m_startedAt = 0;
+            size_t m_phase = SIZE_MAX;
+            ArmPose m_from, m_last;
+        };
+
+        class Mirror
+        {
+        public:
+            void Update(coop::Coop& coop, uint32_t now)
+            {
+                for (auto& [id, remote] : coop.Remotes())
+                    if (remote.armsAt != 0 && now - remote.armsAt < 2500)
+                    {
+                        if (!m_mirroring)
+                            LOG_INFO("Arms: mirroring %s's arms", remote.name.c_str());
+                        m_mirroring = true;
+                        ArmPose m = coop::Mirrored(remote.arms);
+                        coop.SetMyArms(&m);
+                        return;
+                    }
+                if (m_mirroring)
+                    LOG_INFO("Arms: nobody's arms to mirror (not in VR?)");
+                m_mirroring = false;
+                coop.SetMyArms(nullptr);
+            }
+
+        private:
+            bool m_mirroring = false;
+        };
+    }
 
     std::string NextToExe(const char* name)
     {
@@ -466,7 +605,9 @@ namespace
         std::printf("usage:\n  fakefriend join [address] [port] [name] [hit=<ref id>] [still] [down] [revive] [attack] [far]\n"
             "  fakefriend host [port] [name] [hurt] [still] [down] [revive] [attack] [far] [npcs=<count> [cycle]]\n"
             "      [npc=<ref id>]\n"
-            "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n");
+            "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n"
+            "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
+            "      player's arms back, as a mirror image)\n");
         return 1;
     }
 }
@@ -485,6 +626,7 @@ int main(int argc, char** argv)
     uint32_t npcCount = 0;
     bool npcCycle = false;
     uint32_t npcReal = 0;
+    bool armShow = false, armMirror = false;
     const char* recordTo = nullptr;
     const char* replayFrom = nullptr;
     net::FakeLag lag;
@@ -518,6 +660,10 @@ int main(int argc, char** argv)
             npcReal = std::strtoul(argv[i] + 4, nullptr, 16);
         else if (std::strcmp(argv[i], "cycle") == 0)
             npcCycle = true;
+        else if (std::strcmp(argv[i], "arms") == 0)
+            armShow = true;
+        else if (std::strcmp(argv[i], "mirror") == 0)
+            armMirror = true;
         else if (std::strncmp(argv[i], "record=", 7) == 0)
             recordTo = argv[i] + 7;
         else if (std::strncmp(argv[i], "replay=", 7) == 0)
@@ -533,7 +679,7 @@ int main(int argc, char** argv)
     }
     argc = static_cast<int>(args.size());
     argv = args.data();
-    if (argc < 2 || (recordTo && replayFrom))
+    if (argc < 2 || (recordTo && replayFrom) || (armShow && armMirror))
         return Usage();
 
     Log::EchoToConsole(true);
@@ -573,7 +719,9 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    Walker walker(still, startFar);
+    Walker walker(still, startFar, armShow || armMirror);
+    arms::Show armShowing;
+    arms::Mirror armMirroring;
     FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal);
     uint32_t nextHit = 0;
     uint32_t nextAttack = 0, attacks = 0;
@@ -595,6 +743,12 @@ int main(int argc, char** argv)
             replayer.Update(coop, now);
         else if (health > 0)
             walker.Update(coop, now);
+        if (armShow && health > 0)
+            armShowing.Update(coop, now);
+        else if (armMirror && health > 0)
+            armMirroring.Update(coop, now);
+        else if (armShow || armMirror)
+            coop.SetMyArms(nullptr);
         if (goDown && coop.InGame() && coop::IsDue(now, downAt))
         {
             goDown = false;

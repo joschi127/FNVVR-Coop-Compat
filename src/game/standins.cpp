@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the "is down" notice names the bound key or gamepad button.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the "is down" notice names the bound key or gamepad button;
+// arm sync.
 
 #include "game/standins.h"
 
@@ -330,6 +331,15 @@ namespace game
     {
         auto it = m_entries.find(playerId);
         return it == m_entries.end() ? nullptr : Live(it->second);
+    }
+
+    bool StandIns::ArmsMayShow(uint8_t playerId) const
+    {
+        auto it = m_entries.find(playerId);
+        if (it == m_entries.end() || !Live(it->second))
+            return false;
+        const Entry& e = it->second;
+        return !e.loading && !e.downed && !e.hidden && !e.ghost && e.anim.empty() && e.modAnims.empty();
     }
 
     int StandIns::PlayerIdOf(const TESObjectREFR* ref) const

@@ -1,0 +1,58 @@
+# 0002: Arm sync: a VR player's arms and head on their character
+
+- Status: Accepted (prototype, build `0.1.11+fnvvr.11`; headset test pending)
+- Date: 2026-11-28
+- Decided by: the maintainer
+
+## Context
+
+New Vegas Co-op shows each other player as a character that plays the game's animations: walking, running,
+sneaking, the weapon drawn, aiming up and down (pitch). A player in VR (FNVVR) points, waves, aims sideways and looks
+around with their head, and none of it shows: their character keeps its animation.
+
+Options considered:
+
+1. **Whole body**: send every bone of the character. In VR there is no body pose to send (FNVVR knows the head and
+   two hands only), the walking animations New Vegas Co-op already sends would have to be replaced, and bones from
+   the network fight the character's own movement (sliding feet). A large change with a likely worse look.
+2. **Body as it is, arms and head on top**: keep everything New Vegas Co-op does, and add where the head and the
+   hands are relative to the body. The receiving game bends the character's arms (shoulder to wrist, two bones)
+   and turns its head after the game has animated it.
+
+## Decision
+
+Option 2.
+
+- **Sending**: FNVVR (VR mod) gives the head and the hands in the game world through its export `FNVVR_BodyPose`
+  (FNVVR `docs/body-pose.md`). FNVVR-Coop-Compat turns them into the body's frame (from where the player stands,
+  along their heading) and sends them as a new message `PlayerArms` (about 50 bytes, at most 20 times a second,
+  once a second while still; the host passes it on). Without FNVVR or outside VR nothing is sent.
+- **Only to those who take them**: each side sends one `PlayerArms` without parts when joining, which says it knows
+  the message. Arms go only to those who did. The original New Vegas Co-op logs that first message once as
+  unexpected and goes on, so playing with it stays possible.
+- **Receiving**: after the game's step that follows an actor's animation (`Actor::HandlePostAnimationActions`,
+  called for other actors at 0x00947A25 and 0x00978269), the character's upper arm and forearm are turned so that
+  the wrist reaches the hand (the elbow bends down and out), the hand turns to where the controller points, and the
+  head turns to where the player looks (at most 75 degrees to the side, 60 up or down). With the weapon drawn the
+  right hand turns the weapon from where the animation aims it to where the controller points.
+- **Smoothed and faded**: the received pose is smoothed (about 60 ms); the arms blend in and out over a third of a
+  second. They are left to the animation while the character is down, sits, plays an animation of its own, is
+  hidden in a cutscene, is further than `ArmSyncRange`, or when no arms came for 2.5 seconds.
+- **Settings** (`NVCoop.ini`): `ArmSync` (1, on), `ArmSyncRange` (3000 game units, about 40 m). With `ArmSync=0`
+  the player neither says on joining that they take arms nor sends any, so none come to them either (for a slow
+  connection; it applies from the next join). The traffic is small anyway: under 2 KB/s per VR player while moving,
+  one message a second while still, nothing without VR.
+- **Testing without a second player**: the fake friend gets two modes like its others: `arms` stands facing the
+  player and plays a series of named poses (the log says "Arms: now pointing to his left ..."), `mirror` sends the
+  player's own arms back as a mirror image.
+
+## Consequences
+
+- Others see a VR player point, wave, aim and look around; their walking, sneaking and other animations stay.
+- Fingers do not move (a pointing finger would be a later step), and the body does not lean.
+- Character and player differ in size; the hands are placed in game units as FNVVR gives them, and an arm that
+  cannot reach is stretched towards the hand.
+- The prototype reads bone names of the human skeleton ("Bip01 L UpperArm" and so on); a character without them
+  keeps its animation (logged once).
+- Whether the hook runs on the game's main thread or another one is logged once ("Arm sync runs on ..."); the
+  character's bones are only touched while the game updates that character.
