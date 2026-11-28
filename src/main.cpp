@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): "The last IP address" comes first when joining,
-// hosting by IP first when hosting.
+// hosting by IP first when hosting; arm sync.
 
 #include "nvse/PluginAPI.h"
 
@@ -1062,7 +1062,7 @@ namespace
         s_last = now;
 
         coop::ArmPose mine;
-        bool have = g_config.armSync && g_coop.InGame() && game::ReadMyArms(me, mine, now);
+        bool have = g_config.armSync && g_coop.InGame() && g_worldLoaded && game::ReadMyArms(me, mine, now);
         g_coop.SetMyArms(have ? &mine : nullptr);
 
         if (!g_armSyncHooked || !g_coop.InGame() || !g_worldLoaded)

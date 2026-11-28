@@ -1,3 +1,6 @@
+// New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync modes arms and mirror.
+
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
 #include "coop/clock.h"

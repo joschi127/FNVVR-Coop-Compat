@@ -47,6 +47,16 @@ namespace game
         const char* const kBoneNames[kBones] = {"Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand",
             "Bip01 L Finger2", "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand", "Bip01 R Finger2", "Bip01 Head"};
 
+        // A bone turned by a change on top of its animation (the head, the hand): what was written and what the
+        // animation had, so that a frame in which the animation leaves the bone alone does not add the turn again
+        struct Turned
+        {
+            bool has = false;
+            float written[9] = {};
+            float animated[9] = {};
+        };
+        enum { kTurnedHead, kTurnedLeftHand, kTurnedRightHand, kTurnedCount };
+
         struct Slot
         {
             TESObjectREFR* ref = nullptr;
@@ -55,6 +65,7 @@ namespace game
             ArmPose pose;
             float weight = 0;
             bool weaponOut = false;
+            std::array<Turned, kTurnedCount> turned{};
         };
 
         std::mutex g_mutex;
@@ -104,6 +115,39 @@ namespace game
             SetWorldRotation(node, coop::RotationBetween(now, direction) * ReadRotation(node, kWorldRotate));
         }
 
+        // Puts back what the animation had, if the bone still holds the turn written last time
+        void UndoOwnTurn(char* node, Turned& t)
+        {
+            if (t.has && std::memcmp(node + kLocalRotate, t.written, sizeof(t.written)) == 0)
+            {
+                std::memcpy(node + kLocalRotate, t.animated, sizeof(t.animated));
+                UpdateNode(node);
+            }
+            t.has = false;
+        }
+
+        // Turns a bone in the world on top of its animation, and remembers both for UndoOwnTurn
+        void TurnOnTop(char* node, Turned& t, const M3& world)
+        {
+            std::memcpy(t.animated, node + kLocalRotate, sizeof(t.animated));
+            SetWorldRotation(node, world);
+            std::memcpy(t.written, node + kLocalRotate, sizeof(t.written));
+            t.has = true;
+        }
+
+        // The cached bones are still the skeleton's: a rebuilt character may reuse the same addresses
+        bool BonesIntact(const Slot& s)
+        {
+            for (int i = 0; i < kBones; ++i)
+                if (char* bone = s.bones[i])
+                {
+                    const char* name = Field<const char*>(bone, kName);
+                    if (!name || _stricmp(name, kBoneNames[i]) != 0)
+                        return false;
+                }
+            return true;
+        }
+
         char* AsNode(char* object)
         {
             using Fn = char*(__thiscall*)(char*);
@@ -134,7 +178,7 @@ namespace game
             return body.forward * std::cos(pitch) - body.up * std::sin(pitch);
         }
 
-        void MoveArm(const Slot& s, const BodyFrame& body, int hand, float pitch)
+        void MoveArm(Slot& s, const BodyFrame& body, int hand, float pitch)
         {
             char* upper = s.bones[hand ? kRightUpper : kLeftUpper];
             char* fore = s.bones[hand ? kRightFore : kLeftFore];
@@ -143,6 +187,8 @@ namespace game
             if (!upper || !fore || !wrist)
                 return;
             const ArmPose::Hand& h = s.pose.hands[hand];
+            Turned& turned = s.turned[hand ? kTurnedRightHand : kTurnedLeftHand];
+            UndoOwnTurn(wrist, turned);
             V3 shoulder = WorldPos(upper), elbow0 = WorldPos(fore), wrist0 = WorldPos(wrist);
             float upperLength = coop::Length(elbow0 - shoulder), lowerLength = coop::Length(wrist0 - elbow0);
             if (upperLength < 1 || lowerLength < 1)
@@ -164,20 +210,23 @@ namespace game
                 // The weapon turns from where the animation aims it to where the hand points
                 V3 animated = AnimatedAim(body, pitch);
                 V3 wanted = coop::Normalized(coop::Lerp(animated, aim, s.weight), animated);
-                SetWorldRotation(wrist, coop::RotationBetween(animated, wanted) * handAnimated);
+                TurnOnTop(wrist, turned, coop::RotationBetween(animated, wanted) * handAnimated);
             }
             else if (finger)
             {
                 V3 now = coop::Normalized(WorldPos(finger) - WorldPos(wrist));
-                Swing(wrist, WorldPos(finger), coop::Normalized(coop::Lerp(now, aim, s.weight), now));
+                V3 wanted = coop::Normalized(coop::Lerp(now, aim, s.weight), now);
+                TurnOnTop(wrist, turned, coop::RotationBetween(now, wanted) * ReadRotation(wrist, kWorldRotate));
             }
         }
 
-        void MoveHead(const Slot& s, const BodyFrame& body, float pitch)
+        void MoveHead(Slot& s, const BodyFrame& body, float pitch)
         {
             char* head = s.bones[kHead];
             if (!head)
                 return;
+            Turned& turned = s.turned[kTurnedHead];
+            UndoOwnTurn(head, turned);
             V3 look = coop::Normalized(s.pose.look);
             float yaw = std::atan2(look.x, look.y), up = std::asin(std::fmax(-1.0f, std::fmin(1.0f, look.z)));
             yaw = std::fmax(-kMostLookYaw, std::fmin(kMostLookYaw, yaw));
@@ -185,24 +234,22 @@ namespace game
             V3 wanted = body.DirToWorld({std::sin(yaw) * std::cos(up), std::cos(yaw) * std::cos(up), std::sin(up)});
             V3 animated = AnimatedAim(body, pitch);
             wanted = coop::Normalized(coop::Lerp(animated, wanted, s.weight), animated);
-            SetWorldRotation(head, coop::RotationBetween(animated, wanted) * ReadRotation(head, kWorldRotate));
+            TurnOnTop(head, turned, coop::RotationBetween(animated, wanted) * ReadRotation(head, kWorldRotate));
         }
 
         void Apply(TESObjectREFR* actor)
         {
             if (!g_any.load(std::memory_order_relaxed))
                 return;
-            Slot s;
-            {
-                std::lock_guard lock(g_mutex);
-                auto it = std::find_if(g_slots.begin(), g_slots.end(), [&](const Slot& x) { return x.ref == actor; });
-                if (it == g_slots.end() || it->weight <= 0)
-                    return;
-                s = *it;
-            }
+            // Held throughout: the main thread may stop the character meanwhile (at most four, a few bones each)
+            std::lock_guard lock(g_mutex);
+            auto it = std::find_if(g_slots.begin(), g_slots.end(), [&](const Slot& x) { return x.ref == actor; });
+            if (it == g_slots.end() || it->weight <= 0)
+                return;
+            Slot& s = *it;
             NoteThread("Arm sync", g_saidThread);
             void* root = actor->GetNiNode();
-            if (!root || root != s.root)
+            if (!root || root != s.root || !BonesIntact(s))
                 return;
             BodyFrame body = BodyFrame::Of({actor->posX, actor->posY, actor->posZ}, actor->rotZ);
             float pitch = actor->rotX;
@@ -242,9 +289,11 @@ namespace game
             return false;
         if (target(kPostAnimationActorCall) != kPostAnimation || target(kPostAnimationListCall) != kPostAnimation)
             LOG_INFO("Arm sync: another plugin hooks the game's step after animations too; ours goes first and passes on");
-        g_actorCallWas = HookCall(kPostAnimationActorCall, reinterpret_cast<const void*>(&AfterActorAnimation));
-        g_listCallWas = HookCall(kPostAnimationListCall, reinterpret_cast<const void*>(&AfterListAnimation));
-        return g_actorCallWas && g_listCallWas;
+        // Known before the call is patched: a thread may reach it at once
+        g_actorCallWas = target(kPostAnimationActorCall);
+        g_listCallWas = target(kPostAnimationListCall);
+        return HookCall(kPostAnimationActorCall, reinterpret_cast<const void*>(&AfterActorAnimation)) == g_actorCallWas &&
+               HookCall(kPostAnimationListCall, reinterpret_cast<const void*>(&AfterListAnimation)) == g_listCallWas;
     }
 
     bool ReadMyArms(const coop::Pose& me, ArmPose& out, uint32_t now)
@@ -272,6 +321,15 @@ namespace game
         }
         Export e{sizeof(Export)};
         if (!s_fn || s_fn(&e) != 1)
+            return false;
+        // A pose FNVVR has not written again for a while is old (frames it does not draw)
+        static uint32_t s_frame = 0, s_frameAt = 0;
+        if (e.frame != s_frame)
+        {
+            s_frame = e.frame;
+            s_frameAt = now;
+        }
+        else if (now - s_frameAt > 200)
             return false;
         BodyFrame body = BodyFrame::Of({me.x, me.y, me.z}, me.heading);
         auto v = [](const float* f) { return V3{f[0], f[1], f[2]}; };
@@ -319,7 +377,7 @@ namespace game
                     }
             if (!slot)
                 return;
-            if (slot->ref != ref || slot->root != root)
+            if (slot->ref != ref || slot->root != root || !BonesIntact(*slot))
             {
                 *slot = Slot{};
                 slot->ref = ref;
