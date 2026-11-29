@@ -1,9 +1,11 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): tests for gamepad controls and prompt names,
-// and for arm sync and weather sync.
+// and for arm sync, weather sync and the timed autosave.
 
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
+#include "coop/autosave_timer.h"
+#include "coop/saves.h"
 #include "coop/objects.h"
 #include "coop/activator_uses.h"
 #include "coop/copy_kill.h"
@@ -6791,4 +6793,93 @@ TEST(arm_sync_off_takes_and_sends_none)
     CHECK(host.Remotes().begin()->second.armsAt == 0);
     CHECK(a.Remotes().at(coop::kHostPlayerId).armsAt == 0);
     a.Stop();
+}
+
+TEST(timed_autosave_is_due_after_the_minutes_and_waits_again_after_a_save)
+{
+    coop::AutosaveTimer t;
+    const uint32_t start = 0xFFFF0000u;  // across the tick counter's wrap
+    t.Configure(5, 3, start);
+    CHECK(!t.Due(start + 3600000));  // nothing loaded yet
+    t.Loaded(start);
+    CHECK(!t.Due(start + 5 * 60000 - 1));
+    CHECK(t.Due(start + 5 * 60000));
+    // Any save the game makes (door, quick, manual) pushes it back
+    t.Saved(start + 4 * 60000);
+    CHECK(!t.Due(start + 5 * 60000));
+    CHECK(t.Due(start + 9 * 60000));
+    // Asking for one restarts the wait even if the game doesn't report it
+    t.Requested(start + 9 * 60000);
+    CHECK(!t.Due(start + 13 * 60000));
+    CHECK(t.Due(start + 14 * 60000));
+}
+
+TEST(timed_autosave_waits_a_minute_after_a_load_and_is_off_at_zero)
+{
+    coop::AutosaveTimer t;
+    t.Configure(1, 3, 1000);
+    t.Loaded(1000);
+    CHECK(!t.Due(1000 + 59999));
+    CHECK(t.Due(1000 + 60000));
+    t.Configure(0, 3, 70000);
+    CHECK(!t.Due(1000 + 3600000));
+    // Turned on again: the wait starts then, not at the last save
+    t.Configure(2, 3, 500000);
+    CHECK(!t.Due(500000 + 119999));
+    CHECK(t.Due(500000 + 120000));
+    // Out of range settings are held in range
+    t.Configure(99, 0, 0);
+    CHECK(t.Minutes() == 60 && t.Slots() == 1);
+}
+
+TEST(timed_autosave_postponed_looks_again_in_3_s_and_tells_once_after_5_min)
+{
+    coop::AutosaveTimer t;
+    t.Configure(5, 3, 0);
+    t.Loaded(0);
+    uint32_t now = 5 * 60000;
+    CHECK(t.Due(now));
+    int told = 0;
+    for (int i = 0; i < 200; ++i, now += 3000)  // 10 minutes of "in combat"
+    {
+        CHECK(t.Due(now));
+        told += t.Postpone(now);
+        CHECK(!t.Due(now + 2999));
+    }
+    CHECK(told == 1);
+    t.Saved(now);
+    CHECK(!t.Postponing() && !t.Due(now + 3000));
+}
+
+TEST(timed_autosave_slots_go_round_after_the_newest)
+{
+    coop::AutosaveTimer t;
+    t.Configure(5, 3, 0);
+    CHECK(t.TakeSlot() == 1 && t.TakeSlot() == 2 && t.TakeSlot() == 3 && t.TakeSlot() == 1);
+    t.StartAfter(2);
+    CHECK(t.TakeSlot() == 3 && t.TakeSlot() == 1);
+    t.StartAfter(3);
+    CHECK(t.TakeSlot() == 1);
+    t.StartAfter(7);  // a slot from a bigger setting before
+    CHECK(t.TakeSlot() == 1);
+    t.StartAfter(2);
+    t.Configure(5, 2, 0);
+    CHECK(t.TakeSlot() == 1);  // the next slot is gone with the smaller setting
+    CHECK(coop::TimedAutosaveName(2) == "Autosave timed 2");
+    CHECK(coop::TimedAutosaveSlot("Autosave timed 2.fos") == 2);
+    CHECK(coop::TimedAutosaveSlot("Autosave timed 10") == 10);
+    CHECK(coop::TimedAutosaveSlot("Autosave timed 11") == 0);
+    CHECK(coop::TimedAutosaveSlot("Autosave timed x") == 0);
+    CHECK(coop::TimedAutosaveSlot("Autosave timed ") == 0);
+    CHECK(coop::TimedAutosaveSlot("autosave") == 0);
+    for (int slot = 1; slot <= coop::kMaxAutosaveSlots; ++slot)
+    {
+        std::string name = coop::TimedAutosaveName(slot);
+        CHECK(coop::SaveNameOf(name) == name);
+        // A guest's copy is linked to the host's save and isn't asked back of the host (main.cpp's check)
+        std::string copy = coop::LinkedSaveName("Josh", name);
+        CHECK(copy == "Co-op - Josh - " + name);
+        CHECK(coop::HostSaveOf("Josh", copy) == name);
+        CHECK(coop::IsAutosave(name));
+    }
 }

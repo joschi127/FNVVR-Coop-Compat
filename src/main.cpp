@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): "The last IP address" comes first when joining,
-// hosting by IP first when hosting; arm sync; weather sync.
+// hosting by IP first when hosting; arm sync; weather sync; timed autosave.
 
 #include "nvse/PluginAPI.h"
 
@@ -49,6 +49,7 @@
 #include "game/progress.h"
 #include "game/dialogue.h"
 #include "game/sleepwait.h"
+#include "game/timed_autosave.h"
 #include "game/weather.h"
 #include "game/steam.h"
 #include "game/quests.h"
@@ -91,6 +92,7 @@
     game::Progress g_progress;
     game::SleepWait g_sleepWait;
     game::Weather g_weather;  // FNVVR-Coop-Compat: weather sync
+    game::TimedAutosave g_timedAutosave;  // FNVVR-Coop-Compat: timed autosave
     game::Dialogue g_dialogue;
     game::Inspector g_inspector;
     game::Mirror g_mirror;
@@ -2499,6 +2501,7 @@ namespace
             AskAboutCompanion(now);
         g_sleepWait.Update(now);
         g_weather.Update(g_coop, now, g_config.weatherSync, g_worldLoaded && !g_loadingSave);  // FNVVR-Coop-Compat
+        g_timedAutosave.Update(now);  // FNVVR-Coop-Compat
         if (g_coop.GetRole() == coop::Role::Friend)
             FollowHostSaves(now);
         else if (g_coop.GetRole() == coop::Role::Host)
@@ -2654,6 +2657,7 @@ namespace
             std::string file = MessageText(msg);
             LOG_INFO("Saved: %s", file.c_str());
             g_coop.SetCurrentSave(coop::SaveNameOf(file));
+            g_timedAutosave.Saved(coop::SaveNameOf(file), GetTickCount());  // FNVVR-Coop-Compat
             if (g_coop.GetRole() == coop::Role::Host && g_coop.InGame())
                 g_coop.ShareSave(file, false);
             if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
@@ -2674,11 +2678,13 @@ namespace
                 LOG_INFO("Save loaded");
             else
                 LOG_WARN("The save didn't load (the game says it failed)");
+            g_timedAutosave.Loaded(GetTickCount());  // FNVVR-Coop-Compat
             OnWorldLoaded();
             break;
         case NVSEMessagingInterface::kMessage_NewGame:
             g_loadingSave = false;
             LOG_INFO("New game started");
+            g_timedAutosave.Loaded(GetTickCount());  // FNVVR-Coop-Compat
             OnWorldLoaded();
             break;
         case NVSEMessagingInterface::kMessage_ExitGame:

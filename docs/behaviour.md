@@ -148,3 +148,24 @@ host, or when the setting is turned off.
 Known risk: a guest who saves while following the host's weather may keep that weather in the save as an override
 (not verified whether the game saves it); the console command `ReleaseWeatherOverride` gives the region its weather
 back. Test state: built 2026-11-29, not yet tested in game.
+
+## Timed autosave
+
+The game autosaves only at doors, fast travel, waiting and sleeping, so a long stretch outdoors can go unsaved. Now
+the host, or a player without co-op, also saves every few minutes into rotating slots `Autosave timed 1`,
+`Autosave timed 2`, ... (`iAutosaveSlots` of them, starting after the newest one in the saves folder), with a short
+"Autosaving..." note. Every save the game reports (manual, quick, door, these) starts the wait again, and after a save
+loads or a new game starts it waits at least a minute. It saves only when nothing is going on: the world is loaded, no
+loading screen, no menu, no dialogue, not in VATS, no sleep or wait, no scene holding the controls, the player is
+neither dead nor down nor in combat, no friend is down, co-op is not waiting for a player to load, and no linked save
+is pending; otherwise it looks again every 3 seconds (logged once if that goes on for more than 5 minutes). Guests never
+run it: when the host saves, they get their linked copy `Co-op - <host> - Autosave timed N` as with any host save.
+
+| Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
+|---|---|---|
+| `iAutosaveMinutes` | 5 | Minutes (0 to 60) between timed autosaves; 0: off |
+| `iAutosaveSlots` | 3 | Number of `Autosave timed N` slots (1 to 10) used in turn |
+
+The settings are not in the MCM menu; they are written into the file when it is first made, otherwise add them by
+hand. If the game does not report the save (it refused), the next try is a full interval later. Test state: built
+2026-11-30, not yet tested in game.
