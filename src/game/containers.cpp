@@ -203,6 +203,18 @@ namespace game
         std::vector<net::ItemCount> fixes = coop.LookAtContainer(local);
         if (fixes.empty())
             return;
+        // FNVVR-Coop-Compat: never while its menu is open. The menu keeps pointers to the entries a change frees, and
+        // with real-time menus the next click deleted a freed one (guest crash, 2026-11-29). It is matched while in the
+        // crosshair before opening, or at the next look after the menu closed.
+        if (isOpen)
+        {
+            if (RefId(open) != m_skippedOpen)
+                LOG_INFO("Containers: %08X differs from the host's (%zu kinds of items), not changed while it is open",
+                         RefId(open), fixes.size());
+            m_skippedOpen = RefId(open);
+            return;
+        }
+        m_skippedOpen = 0;
         for (const net::ItemCount& f : fixes)
             if (IsItem(f.item))
                 ChangeItem(open, f);

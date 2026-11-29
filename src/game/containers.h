@@ -24,5 +24,6 @@ namespace game
         bool m_waitedForPrompt = false;
         double m_readMs = 0;
         uint32_t m_reads = 0, m_changes = 0, m_refunds = 0, m_fixes = 0, m_nextLog = 0;
+        uint32_t m_skippedOpen = 0;  // FNVVR-Coop-Compat: open container left unmatched (logged once)
     };
 }
