@@ -2,6 +2,7 @@
 
 #include "log.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -56,6 +57,44 @@ namespace
         std::fflush(g_file);
     }
 
+    // How many older logs stay in logs-archive/ per log name (NVCoop, NVCoop-2, ...).
+    constexpr size_t kArchivedLogs = 10;
+
+    // The log before the last one (<name>.previous.log) moves to logs-archive/<name>_<its last write time>.log,
+    // so the log of a crash survives a few restarts; only the newest kArchivedLogs stay.
+    void ArchivePrevious(const char* folder, const char* name, const char* previous)
+    {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if (!GetFileAttributesExA(previous, GetFileExInfoStandard, &data))
+            return;
+        FILETIME local{};
+        SYSTEMTIME time{};
+        FileTimeToLocalFileTime(&data.ftLastWriteTime, &local);
+        FileTimeToSystemTime(&local, &time);
+        char archive[MAX_PATH], target[MAX_PATH], pattern[MAX_PATH];
+        std::snprintf(archive, sizeof(archive), "%slogs-archive", folder);
+        CreateDirectoryA(archive, nullptr);
+        std::snprintf(target, sizeof(target), "%s\\%s_%04u%02u%02u-%02u%02u%02u.log", archive, name, time.wYear,
+                      time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
+        MoveFileExA(previous, target, MOVEFILE_REPLACE_EXISTING);
+
+        // "NVCoop_*" does not match "NVCoop-2_*", so each copy of the game keeps its own ten
+        std::vector<std::string> kept;
+        std::snprintf(pattern, sizeof(pattern), "%s\\%s_*.log", archive, name);
+        WIN32_FIND_DATAA found;
+        HANDLE search = FindFirstFileA(pattern, &found);
+        if (search != INVALID_HANDLE_VALUE)
+        {
+            do
+                kept.emplace_back(found.cFileName);
+            while (FindNextFileA(search, &found));
+            FindClose(search);
+        }
+        std::sort(kept.begin(), kept.end());
+        for (size_t i = 0; i + kArchivedLogs < kept.size(); ++i)
+            DeleteFileA((std::string(archive) + "\\" + kept[i]).c_str());
+    }
+
     void Writer()
     {
         for (;;)
@@ -79,6 +118,12 @@ void Log::Open(const char* folder)
             const char* suffix = i == 1 ? "" : (i == 2 ? "-2" : (i == 3 ? "-3" : "-4"));
             std::snprintf(path, sizeof(path), "%sNVCoop%s.log", folder, suffix);
             std::snprintf(previous, sizeof(previous), "%sNVCoop%s.previous.log", folder, suffix);
+            if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+            {
+                char name[32];
+                std::snprintf(name, sizeof(name), "NVCoop%s", suffix);
+                ArchivePrevious(folder, name, previous);
+            }
             MoveFileExA(path, previous, MOVEFILE_REPLACE_EXISTING);
             g_file = _fsopen(path, "w", _SH_DENYWR);
         }
