@@ -289,7 +289,11 @@ namespace game
         uint32_t* killCam = reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(player) + layout::kPlayerKillCamMode);
         if (*killCam != 0)
         {
-            LOG_INFO("VATS: kill camera off in co-op (its mode was %u)", *killCam);
+            // FNVVR-Coop-Compat: logged once per mode; another mod setting it back each frame filled the log
+            static uint32_t s_logged = 0;
+            if (*killCam != s_logged)
+                LOG_INFO("VATS: kill camera off in co-op (its mode was %u; not logged again for this mode)", *killCam);
+            s_logged = *killCam;
             *killCam = 0;
         }
     }
