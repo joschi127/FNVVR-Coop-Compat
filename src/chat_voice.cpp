@@ -173,6 +173,11 @@
         bool on = g_config.voiceChat && g_coop.InGame() && g_worldLoaded;
         // With FNVVR's gesture the gesture decides; the push-to-talk key still works
         int gesture = VrVoiceGesture(GetTickCount());
+        // Muting by the gesture is confirmed with a short message (talking shows the talking sign anyway)
+        static int s_gesture = -1;
+        if (on && s_gesture == 1 && gesture == 0)
+            game::Notify("x Muted x", 2);
+        s_gesture = gesture;
         bool wanted = gesture >= 0 ? gesture == 1 || g_labTalking || game::KeyDown(g_config.voiceChatKey)
                                    : g_config.voiceChatMode == 1 || g_labTalking || game::KeyDown(g_config.voiceChatKey);
         bool talk = on && !game::ChatTyping() && wanted;
