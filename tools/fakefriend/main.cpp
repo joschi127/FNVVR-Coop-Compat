@@ -259,6 +259,15 @@ namespace
                         m_mirroring = true;
                         ArmPose m = coop::Mirrored(remote.arms);
                         coop.SetMyArms(&m);
+                        // For tests: where their body faces and where their head turns on it, once a second
+                        coop::Pose their;
+                        if (coop::IsDue(now, m_nextSay) && remote.motion.Newest(their))
+                        {
+                            m_nextSay = now + 1000;
+                            V3 look = coop::Normalized(remote.arms.look);
+                            LOG_INFO("Arms: %s's body faces %.0f deg, head turned %.0f deg on it", remote.name.c_str(),
+                                their.heading * 57.2958f, std::atan2(look.x, look.y) * 57.2958f);
+                        }
                         return;
                     }
                 if (m_mirroring)
@@ -269,6 +278,7 @@ namespace
 
         private:
             bool m_mirroring = false;
+            uint32_t m_nextSay = 0;
         };
     }
 
