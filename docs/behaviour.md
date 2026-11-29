@@ -79,8 +79,9 @@ gesture decides instead of `iVoiceChatMode` (open mic is ignored, so toggling ca
 (`iVoiceChatKey`) still works, and the talking sign shows while talking. Voice chat itself must be on
 (`bVoiceChat = 1`). Without FNVVR, or with the gesture off, nothing changes. The log says once which of the two
 decides ("Voice: FNVVR's voice gesture switches talking ...").
-Muting by the gesture shows the game message "x Muted x" for about two seconds (fnvvr.12, after headset session
-h16); talking needs no message, it shows the talking sign. With `hold` that is each time A is let go.
+Muting by the gesture shows "x Muted x" for two seconds in the chat line, where talking shows "((( Talking )))"
+(fnvvr.13; fnvvr.12 used a game message, which looked different from the talking sign, headset session h19). Typing a
+chat message comes first. With `hold` that is each time A is let go.
 
 ## A VR player's arms and head
 

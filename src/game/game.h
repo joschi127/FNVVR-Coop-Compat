@@ -283,6 +283,9 @@ namespace game
     bool GiveStarterGear();
     bool SetMouth(TESObjectREFR* actor, float opening);
     void ShowTalking(bool talking);
+    // FNVVR-Coop-Compat: "x Muted x" in the chat line, where "((( Talking )))" shows, for ms milliseconds (typing and
+    // talking come first)
+    void ShowMuted(uint32_t ms);
     void TypeChat(unsigned char c);
     std::vector<std::string> UpdateChat();
     void ShowChatAbove(int slot, const TESObjectREFR* who, const std::string& text);

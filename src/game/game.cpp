@@ -2731,6 +2731,7 @@ namespace game
         bool g_chatTyping = false;
         bool g_chatChanged = false;
         bool g_chatTalking = false;
+        uint32_t g_chatMutedUntil = 0;  // FNVVR-Coop-Compat: "x Muted x" shown until then (GetTickCount), 0 = not
         std::vector<std::string> g_chatSent;
         HWND g_gameWindow = nullptr;
         WNDPROC g_gameWndProc = nullptr;
@@ -3431,6 +3432,13 @@ namespace game
         }
     }
 
+    void ShowMuted(uint32_t ms)
+    {
+        std::lock_guard<std::mutex> lock(g_chatMutex);
+        g_chatMutedUntil = (GetTickCount() + ms) | 1;
+        g_chatChanged = true;
+    }
+
     void CancelChat()
     {
         std::lock_guard<std::mutex> lock(g_chatMutex);
@@ -3605,7 +3613,7 @@ namespace game
 
     std::vector<std::string> UpdateChat()
     {
-        bool typing, changed, talking;
+        bool typing, changed, talking, muted;
         std::string text;
         std::vector<std::string> sent;
         {
@@ -3614,6 +3622,9 @@ namespace game
             changed = g_chatChanged;
             g_chatChanged = false;
             talking = g_chatTalking;
+            muted = g_chatMutedUntil && static_cast<int32_t>(g_chatMutedUntil - GetTickCount()) > 0;
+            if (!muted)
+                g_chatMutedUntil = 0;
             text = g_chatDraft.Text();
             sent = std::move(g_chatSent);
             g_chatSent.clear();
@@ -3626,10 +3637,10 @@ namespace game
         bool keep = typing || entry;
         if (keep != !g_chatKeysOff.empty() && (keep || !g_chatKeysOff.empty()))
             KeepKeysFromGame(keep);
-        bool show = typing || talking;
+        bool show = typing || talking || muted;
         if (changed || show != g_chatShown)
         {
-            ShowChatLine(typing ? "Say: " + text + "_" : std::string("((( Talking )))"), show);
+            ShowChatLine(typing ? "Say: " + text + "_" : std::string(talking ? "((( Talking )))" : "x Muted x"), show);
             g_chatShown = show;
         }
         return sent;
