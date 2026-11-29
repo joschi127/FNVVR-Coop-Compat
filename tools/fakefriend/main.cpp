@@ -45,7 +45,9 @@ namespace
     {
     public:
         // facing (FNVVR-Coop-Compat, arm sync): stand still a couple of steps in front of the other player, facing them
-        Walker(bool still, bool startFar, bool facing = false) : m_still(still || facing), m_far(startFar), m_facing(facing) {}
+        // sneakCycle: standing still, it takes turns standing and sneaking
+        Walker(bool still, bool startFar, bool facing = false, bool sneakCycle = false)
+            : m_still(still || facing || sneakCycle), m_far(startFar), m_facing(facing), m_sneakCycle(sneakCycle) {}
 
         void Update(coop::Coop& coop, uint32_t now)
         {
@@ -60,7 +62,20 @@ namespace
                     m_hasStart = true;
                     LOG_INFO("Standing still at (%.0f, %.0f, %.0f)", them.x, them.y, them.z);
                 }
-                coop.SetMyPose(m_start);
+                coop::Pose pose = m_start;
+                if (m_sneakCycle)
+                {
+                    // 12 s standing, then 12 s sneaking, so the other player sees both (arm sync while crouched)
+                    bool sneaking = (now / 12000) % 2 == 1;
+                    if (sneaking != m_sneaking)
+                    {
+                        m_sneaking = sneaking;
+                        LOG_INFO("Sneak: now %s", sneaking ? "sneaking" : "standing");
+                    }
+                    if (sneaking)
+                        pose.flags |= coop::Pose::kSneaking;
+                }
+                coop.SetMyPose(pose);
                 coop.SetMyGear(m_gear);
                 return;
             }
@@ -136,6 +151,8 @@ namespace
         bool m_still;
         bool m_far;
         bool m_facing = false;
+        bool m_sneakCycle = false;
+        bool m_sneaking = false;
         coop::Pose m_start;
         bool m_hasStart = false;
         float m_walked = 0;
@@ -666,7 +683,8 @@ namespace
             "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n"
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
             "      player's arms back, as a mirror image)\n"
-            "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n");
+            "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n"
+            "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too\n");
         return 1;
     }
 }
@@ -685,7 +703,7 @@ int main(int argc, char** argv)
     uint32_t npcCount = 0;
     bool npcCycle = false;
     uint32_t npcReal = 0;
-    bool armShow = false, armMirror = false;
+    bool armShow = false, armMirror = false, sneakCycle = false;
     const char* saveLooksTo = nullptr;
     const char* looksFrom = nullptr;
     const char* recordTo = nullptr;
@@ -727,6 +745,8 @@ int main(int argc, char** argv)
             saveLooksTo = argv[i] + 10;
         else if (std::strncmp(argv[i], "looks=", 6) == 0)
             looksFrom = argv[i] + 6;
+        else if (std::strcmp(argv[i], "sneak") == 0)
+            sneakCycle = true;
         else if (std::strcmp(argv[i], "mirror") == 0)
             armMirror = true;
         else if (std::strncmp(argv[i], "record=", 7) == 0)
@@ -798,7 +818,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    Walker walker(still, startFar, armShow || armMirror);
+    Walker walker(still, startFar, armShow || armMirror, sneakCycle);
     arms::Show armShowing;
     arms::Mirror armMirroring;
     FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal);
