@@ -1062,8 +1062,17 @@ namespace
         s_last = now;
 
         coop::ArmPose mine;
-        bool have = g_config.armSync && g_coop.InGame() && g_worldLoaded && game::ReadMyArms(me, mine, now);
+        float bodyHeading = me.heading;
+        bool have = g_config.armSync && g_coop.InGame() && g_worldLoaded && game::ReadMyArms(me, mine, now, &bodyHeading);
         g_coop.SetMyArms(have ? &mine : nullptr);
+        if (have && bodyHeading != me.heading)
+        {
+            // Others see this player's character face where the body does, and the head turn on it: FNVVR turns
+            // the game's heading with the head
+            coop::Pose shown = me;
+            shown.heading = bodyHeading;
+            g_coop.SetMyPose(shown);
+        }
 
         if (!g_armSyncHooked || !g_coop.InGame() || !g_worldLoaded)
         {

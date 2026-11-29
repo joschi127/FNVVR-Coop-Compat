@@ -19,8 +19,10 @@ namespace game
     bool InstallArmSync();
 
     // This player's head and hands relative to their body (where they stand, their heading), from FNVVR's
-    // export FNVVR_BodyPose. False without FNVVR, outside VR or while nothing is tracked.
-    bool ReadMyArms(const coop::Pose& me, coop::ArmPose& out, uint32_t now);
+    // export FNVVR_BodyPose. False without FNVVR, outside VR or while nothing is tracked. FNVVR turns the
+    // player's heading with the head; when it gives the body's heading without the head's yaw, the head and
+    // hands are relative to that, and bodyHeading (if not null) gets it, else it is left alone.
+    bool ReadMyArms(const coop::Pose& me, coop::ArmPose& out, uint32_t now, float* bodyHeading = nullptr);
 
     // Main thread, each frame: the pose a character's arms and head go to, and how far (0: the game's own
     // animation, 1: the pose). A weight of 0 stops it for that character.

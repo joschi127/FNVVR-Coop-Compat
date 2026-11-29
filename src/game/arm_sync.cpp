@@ -296,13 +296,14 @@ namespace game
                HookCall(kPostAnimationListCall, reinterpret_cast<const void*>(&AfterListAnimation)) == g_listCallWas;
     }
 
-    bool ReadMyArms(const coop::Pose& me, ArmPose& out, uint32_t now)
+    bool ReadMyArms(const coop::Pose& me, ArmPose& out, uint32_t now, float* bodyHeading)
     {
         struct Export
         {
             uint32_t size, frame, valid;
             float head[9];
             float hands[2][9];
+            float bodyHeading;  // FNVVR's second version (bit 3); an older FNVVR leaves the bit off
         };
         using Fn = int(__stdcall*)(Export*);
         static Fn s_fn = nullptr;
@@ -331,7 +332,12 @@ namespace game
         }
         else if (now - s_frameAt > 200)
             return false;
-        BodyFrame body = BodyFrame::Of({me.x, me.y, me.z}, me.heading);
+        // The body's heading: the player's heading is it plus the head's yaw
+        bool hasBody = (e.valid & 0x08) != 0 && std::isfinite(e.bodyHeading);
+        float heading = hasBody ? e.bodyHeading : me.heading;
+        if (hasBody && bodyHeading)
+            *bodyHeading = heading;
+        BodyFrame body = BodyFrame::Of({me.x, me.y, me.z}, heading);
         auto v = [](const float* f) { return V3{f[0], f[1], f[2]}; };
         out = ArmPose{};
         if (e.valid & 0x01)

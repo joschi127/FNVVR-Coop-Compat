@@ -46,6 +46,12 @@ Option 2.
   player and plays a series of named poses (the log says "Arms: now pointing to his left ..."), `mirror` sends the
   player's own arms back as a mirror image.
 
+- **The body's heading** (2026-11-29, after the headset session h17 and run c82): FNVVR turns the player's heading in
+  the game with the head, so the head was always about straight ahead relative to it, and the whole character turned
+  with the head on the other PCs. FNVVR's export now also gives the body's heading without the head's yaw; the head and
+  hands are relative to it, and the player's own character is sent facing it, so that others see a still body and
+  a turned head. Without that part (an older FNVVR) it stays as before.
+
 ## Test state
 
 - 2026-11-28, FNVVR emulator (runs c76, c76b): the hook runs on the game's main thread; the fake friend's skeleton has
