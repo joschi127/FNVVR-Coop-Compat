@@ -103,6 +103,27 @@
     bool g_worldLoaded = false;
     bool g_waitingForIntro = false;
     bool g_startSoon = false;
+    std::vector<uint32_t> g_leftoverCharacters;  // FNVVR-Coop-Compat: co-op characters left in the save, to remove
+
+    void RemoveLeftoverCharacters()
+    {
+        std::vector<uint32_t> leftover;
+        leftover.swap(g_leftoverCharacters);
+        size_t removed = 0;
+        for (uint32_t id : leftover)
+        {
+            TESObjectREFR* ref = game::LookupRef(id);
+            if (ref && game::IsActor(ref) && ref != game::Player())
+            {
+                game::Remove(ref);
+                ++removed;
+            }
+            else if (ref)
+                LOG_INFO("Not removing %08X: noted in the save as ours, but now it's something else", id);
+        }
+        LOG_INFO("Removed %zu co-op character(s) left in the save (friends', copies of the host's NPCs; %zu listed; "
+            "after the load)", removed, leftover.size());
+    }
     uint32_t g_nextIntroCheck = 0;
     coop::Pose g_travel;
     std::vector<uint32_t> g_bringFollowers;
@@ -1021,22 +1042,9 @@ namespace
             return;
         }
         game::CheckMoverMap();
-        std::vector<uint32_t> leftover = game::SavedMadeCharacters();
-        size_t removed = 0;
-        for (uint32_t id : leftover)
-        {
-            TESObjectREFR* ref = game::LookupRef(id);
-            if (ref && game::IsActor(ref) && ref != game::Player())
-            {
-                game::Remove(ref);
-                ++removed;
-            }
-            else if (ref)
-                LOG_INFO("Not removing %08X: noted in the save as ours, but now it's something else", id);
-        }
-        if (!leftover.empty())
-            LOG_INFO("Removed %zu co-op character(s) left in the save (friends', copies of the host's NPCs; %zu "
-                "listed)", removed, leftover.size());
+        // FNVVR-Coop-Compat: removed on the first frame after the load, not here: this runs inside the game's loading,
+        // and removing a character before it ended crashed the loading's end (guest, 2026-11-27 and 2026-11-29)
+        g_leftoverCharacters = game::SavedMadeCharacters();
         game::NoteMadeCharacters({});
         g_notedMade.clear();
         g_worldLoaded = true;
@@ -2183,6 +2191,8 @@ namespace
             return;
 
         uint32_t now = GetTickCount();
+        if (!g_leftoverCharacters.empty() && g_worldLoaded && !g_loadingSave && !game::InLoadingScreen())
+            RemoveLeftoverCharacters();
         UpdateFreeze(now);
         g_mirror.Update(now);
         g_inspector.Update(now);
@@ -2600,6 +2610,7 @@ namespace
             // FNVVR-Coop-Compat: the region gets its weather back before the world goes
             g_weather.Release(msg->type == NVSEMessagingInterface::kMessage_PreLoadGame ? "loading a save" :
                 "back to the main menu");
+            g_leftoverCharacters.clear();  // FNVVR-Coop-Compat: they belong to the save left behind
             if (msg->type == NVSEMessagingInterface::kMessage_PreLoadGame)
             {
                 std::string file = MessageText(msg);
