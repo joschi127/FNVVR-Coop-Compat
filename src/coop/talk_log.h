@@ -11,9 +11,10 @@
 
 namespace coop
 {
-    inline std::string TalkLine(std::string_view who, std::string_view text)
+    // FNVVR-Coop-Compat: reply marks a player's chosen answer ("> JOSH: ..."), so it stands out from the replies
+    inline std::string TalkLine(std::string_view who, std::string_view text, bool reply = false)
     {
-        std::string line;
+        std::string line = reply ? "> " : "";
         for (char c : who)
             line += c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
         if (!line.empty())

@@ -48,6 +48,7 @@ struct Config
     int talkLogStyle = 1;
     bool talkLogHudColor = true;
     int talkLogRed = 255, talkLogGreen = 255, talkLogBlue = 255;
+    int talkLogReplyLead = 1000;  // FNVVR-Coop-Compat: ms the chosen answer shows before the reply follows
     bool coopBalanced = false;
     bool friendlyFire = false;
     bool farAreas = true;

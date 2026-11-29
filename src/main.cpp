@@ -2416,6 +2416,7 @@ namespace
         talkLog.red = static_cast<uint8_t>(g_config.talkLogRed);
         talkLog.green = static_cast<uint8_t>(g_config.talkLogGreen);
         talkLog.blue = static_cast<uint8_t>(g_config.talkLogBlue);
+        talkLog.replyLeadMs = g_config.talkLogReplyLead;
         g_dialogue.SetTalkLog(talkLog);
         g_dialogue.SetLeaving(g_hasTravel);
         g_dialogue.Update(now);

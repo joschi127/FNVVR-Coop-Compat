@@ -101,6 +101,7 @@ void Config::LoadPlayer(const std::string& path)
         Write(path, "iTalkLogRed", talkLogRed);
         Write(path, "iTalkLogGreen", talkLogGreen);
         Write(path, "iTalkLogBlue", talkLogBlue);
+        Write(path, "iTalkLogReplyLead", talkLogReplyLead);
         Write(path, "bShowAddress", showAddress);
         Write(path, "bFarAreas", farAreas);
         WriteSwitches(path);
@@ -157,6 +158,7 @@ void Config::LoadPlayer(const std::string& path)
     talkLogRed = number("iTalkLogRed", talkLogRed, 0, 255);
     talkLogGreen = number("iTalkLogGreen", talkLogGreen, 0, 255);
     talkLogBlue = number("iTalkLogBlue", talkLogBlue, 0, 255);
+    talkLogReplyLead = number("iTalkLogReplyLead", talkLogReplyLead, 0, 3000);
     showAddress = flag("bShowAddress", showAddress);
     coopBalanced = flag("bCoopBalanced", coopBalanced);
     friendlyFire = flag("bFriendlyFire", friendlyFire);

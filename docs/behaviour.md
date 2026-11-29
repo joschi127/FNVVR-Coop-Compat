@@ -116,3 +116,16 @@ waits for "Hosting" and "joined" in `NVCoop.log`, and starts `fakefriend` (built
 joining this PC by IP. Load a save past the intro; co-op starts hosting within seconds. Works with the flat game
 and with FNVVR (headset or emulator); FNVVR-Test-Bridge (game commands) and FNVVR's VR test channel can drive the
 rest. Used in FNVVR's emulator runs since c34.
+
+## Other players' conversations (talk log)
+
+When another player talks to someone nearby, their chosen answer shows in the talk log first, marked with `>`
+(`> JOSH: Who are you?`), and the reply follows a moment later with its voice. The original New Vegas Co-op showed
+both at once (the host learns the chosen answer only when the reply starts), so the reply was read first.
+
+| Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
+|---|---|---|
+| `iTalkLogReplyLead` | 1000 | Milliseconds (0 to 3000) the chosen answer shows alone before the reply follows; 0: both at once |
+
+Test state: built 2026-11-29 after the first real game for two (the answer seemed to come after the reply); not yet
+tested in game.

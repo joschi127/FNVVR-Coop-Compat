@@ -7,6 +7,7 @@
 #include "game/game.h"
 
 #include <cstdint>
+#include <deque>
 #include <string>
 
 class TESObjectREFR;
@@ -32,6 +33,7 @@ namespace game
             int style = 1;
             bool dividers = true, hudColor = true, preview = false, alignRight = false;
             uint8_t red = 255, green = 255, blue = 255;
+            int replyLeadMs = 1000;  // FNVVR-Coop-Compat: the reply that follows a chosen answer waits this long
         };
         void SetTalkLog(const TalkLogSettings& settings) { m_talkLogSettings = settings; }
         bool LastFriendLine(uint8_t& player, uint32_t& at) const
@@ -71,6 +73,10 @@ namespace game
         int m_replyResponse = 0;
         coop::TalkLog m_talkLog;
         TalkLogSettings m_talkLogSettings;
+        // FNVVR-Coop-Compat: another player's conversation, held back so that their chosen answer shows first
+        struct HeldSubtitle { net::Subtitle subtitle; uint32_t at; };
+        std::deque<HeldSubtitle> m_heldSubtitles;
+        uint32_t m_holdUntil = 0;
         std::vector<coop::TalkLog::Shown> m_talkPreview;
         void ShowTalk(const std::vector<coop::TalkLog::Shown>& lines);
         uint32_t m_spokenSpeaker = 0;

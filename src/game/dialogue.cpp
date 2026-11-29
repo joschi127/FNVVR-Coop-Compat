@@ -253,6 +253,8 @@ namespace game
             m_reportedTalking = false;
             m_reportedNpc = 0;
             m_talkLog.Clear();
+            m_heldSubtitles.clear();
+            m_holdUntil = 0;
             ShowTalk({});
             return;
         }
@@ -423,14 +425,27 @@ namespace game
             TESObjectREFR* speaker = host ? LookupRef(s.speaker) : m_npcs->OurRefOf(s.speaker);
             return placed && speaker && GetPose(speaker, at) && coop::Within(me, at, distance) ? speaker : nullptr;
         };
-        for (const net::Subtitle& s : m_coop->TakeSubtitles())
+        // FNVVR-Coop-Compat: the host learns the chosen answer only when the reply starts and sends both at once;
+        // the answer shows first and the reply (with its voice and its stop) follows after replyLeadMs
+        constexpr size_t kMostHeldSubtitles = 64;
+        for (net::Subtitle& s : m_coop->TakeSubtitles())
         {
             if (s.reply)
             {
                 if (log.on && within(s, static_cast<float>(log.range)))
-                    m_talkLog.Add(coop::TalkLine(m_coop->NameOf(s.playerId), s.text), now);
+                    m_talkLog.Add(coop::TalkLine(m_coop->NameOf(s.playerId), s.text, true), now);
+                m_holdUntil = now + static_cast<uint32_t>(log.replyLeadMs > 0 ? log.replyLeadMs : 0);
                 continue;
             }
+            if (m_heldSubtitles.size() >= kMostHeldSubtitles)
+                m_heldSubtitles.pop_front();
+            uint32_t at = static_cast<int32_t>(m_holdUntil - now) > 0 ? m_holdUntil : now;
+            m_heldSubtitles.push_back({std::move(s), at});
+        }
+        while (!m_heldSubtitles.empty() && static_cast<int32_t>(now - m_heldSubtitles.front().at) >= 0)
+        {
+            net::Subtitle s = std::move(m_heldSubtitles.front().subtitle);
+            m_heldSubtitles.pop_front();
             if (s.stop)
             {
                 if (s.speaker == m_heardSpeaker)
