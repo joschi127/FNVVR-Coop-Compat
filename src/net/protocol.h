@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync).
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync) and the
+// WeatherState message (weather sync).
 
 #pragma once
 
@@ -100,6 +101,7 @@ namespace net
         HealRefused = 78,
         QuestCommand = 79,
         PlayerArms = 80, // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md)
+        WeatherState = 81, // FNVVR-Coop-Compat: weather sync (docs/behaviour.md)
         MineChange = 63,
         ModsMatch = 48,
     };
@@ -754,6 +756,17 @@ namespace net
     bool Decode(Reader& r, WaitResult& m);
     Bytes Encode(const GameTime& m);
     bool Decode(Reader& r, GameTime& m);
+    // FNVVR-Coop-Compat: the host's weather, outdoors: the worldspace, the sky's weather and, while it fades,
+    // the weather it fades from (0 otherwise) and how far the fade is (0 to 1)
+    struct WeatherState
+    {
+        uint32_t space = 0;
+        uint32_t weather = 0;
+        uint32_t from = 0;
+        float percent = 0;
+    };
+    Bytes Encode(const WeatherState& m);
+    bool Decode(Reader& r, WeatherState& m);
     constexpr size_t kMaxSaveOrderName = 100;
     struct SaveOrder { bool load = false; std::string name; };
     struct ModsMatch { std::string hostName; std::string save; };

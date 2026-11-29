@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): addresses of the game's input object and gamepad state.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): addresses of the game's input object and gamepad state,
+// and of the sky (weather sync).
 
 #pragma once
 
@@ -8,6 +9,14 @@
 namespace game::addr
 {
     constexpr uintptr_t kThePlayer = 0x011DEA3C;
+    // FNVVR-Coop-Compat: weather sync. The sky (Sky*) and its vtable; offsets of its fields
+    constexpr uintptr_t kSky = 0x011DEA20;
+    constexpr uintptr_t kSkyVtable = 0x0104EDEC;
+    constexpr uint32_t kSkyCurrWeather = 0x10;
+    constexpr uint32_t kSkyTransWeather = 0x14;
+    constexpr uint32_t kSkyOverrideWeather = 0x1C;
+    constexpr uint32_t kSkyWeatherPercent = 0xF4;
+    constexpr uint32_t kSkyMode = 0xF8;
     constexpr uintptr_t kFormMap = 0x011C54C0;
     constexpr uintptr_t kFormHeapFree = 0x00401030;
     constexpr uintptr_t kFormHeapAllocate = 0x00401000;

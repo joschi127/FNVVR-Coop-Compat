@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): "The last IP address" comes first when joining,
-// hosting by IP first when hosting; arm sync.
+// hosting by IP first when hosting; arm sync; weather sync.
 
 #include "nvse/PluginAPI.h"
 
@@ -49,6 +49,7 @@
 #include "game/progress.h"
 #include "game/dialogue.h"
 #include "game/sleepwait.h"
+#include "game/weather.h"
 #include "game/steam.h"
 #include "game/quests.h"
 #include "game/npcs.h"
@@ -89,6 +90,7 @@
     game::Activations g_activations;
     game::Progress g_progress;
     game::SleepWait g_sleepWait;
+    game::Weather g_weather;  // FNVVR-Coop-Compat: weather sync
     game::Dialogue g_dialogue;
     game::Inspector g_inspector;
     game::Mirror g_mirror;
@@ -2486,6 +2488,7 @@ namespace
         if (g_coop.GetRole() == coop::Role::Friend)
             AskAboutCompanion(now);
         g_sleepWait.Update(now);
+        g_weather.Update(g_coop, now, g_config.weatherSync, g_worldLoaded && !g_loadingSave);  // FNVVR-Coop-Compat
         if (g_coop.GetRole() == coop::Role::Friend)
             FollowHostSaves(now);
         else if (g_coop.GetRole() == coop::Role::Host)
@@ -2594,6 +2597,9 @@ namespace
             break;
         case NVSEMessagingInterface::kMessage_PreLoadGame:
         case NVSEMessagingInterface::kMessage_ExitToMainMenu:
+            // FNVVR-Coop-Compat: the region gets its weather back before the world goes
+            g_weather.Release(msg->type == NVSEMessagingInterface::kMessage_PreLoadGame ? "loading a save" :
+                "back to the main menu");
             if (msg->type == NVSEMessagingInterface::kMessage_PreLoadGame)
             {
                 std::string file = MessageText(msg);

@@ -1223,6 +1223,15 @@ namespace coop
                 m_hostTimeNew = true;
             }
         }
+        else if (type == MsgType::WeatherState)  // FNVVR-Coop-Compat: weather sync
+        {
+            WeatherState m;
+            if (Decode(r, m))
+            {
+                m_hostWeather = m;
+                m_hostWeatherNew = true;
+            }
+        }
         else if (type == MsgType::TalkState)
         {
             TalkState m;
@@ -2635,6 +2644,12 @@ namespace coop
                     return true;
             return false;
         }
+    }
+
+    void Coop::SendWeather(const WeatherState& w)  // FNVVR-Coop-Compat: weather sync
+    {
+        if (m_role == Role::Host)
+            SendToJoined(Encode(w), true);
     }
 
     void Coop::SetMyArms(const ArmPose* arms)

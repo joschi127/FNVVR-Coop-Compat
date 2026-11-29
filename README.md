@@ -5,7 +5,7 @@
 > Small changes so it plays well with the VR mod [FNVVR](https://github.com/joschi127/FNVVR) and with gamepads:
 > reviving, dragging and giving a Stimpak work with a gamepad or VR controllers, and their prompts name the key or
 > button actually bound; quick start is offered once the player stands up in Doc's house, which keeps the camera
-> from staying rolled sideways. Fork notes: [docs/guidelines.md](docs/guidelines.md), behaviour of the changes:
+> from staying rolled sideways; guests see the host's weather. Fork notes: [docs/guidelines.md](docs/guidelines.md), behaviour of the changes:
 > [docs/behaviour.md](docs/behaviour.md).
 >
 > Tested in **guided headset sessions**: the test tool talks to the player in the headset through the game itself

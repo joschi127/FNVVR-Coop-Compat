@@ -129,3 +129,22 @@ both at once (the host learns the chosen answer only when the reply starts), so 
 
 Test state: built 2026-11-29 after the first real game for two (the answer seemed to come after the reply); not yet
 tested in game.
+
+## Weather
+
+The original New Vegas Co-op syncs the game clock but not the weather, so each player's game picks its own (a weather
+mod such as Desert Natural Weathers makes it obvious). Now guests follow the host's weather: the host's game reads its
+sky about once a second and sends the weather at once when it changes, and again every 5 seconds; indoors it sends
+nothing. A guest who is outdoors in the same worldspace as the host takes it with the game's `ForceWeather` (or
+`SetWeather`, a fade, when the host's sky is fading from the weather the guest has), at most once every 2 seconds, as
+an override, so the guest's region does not change it back. The override is released again (`ReleaseWeatherOverride`)
+when co-op ends, before a save loads, on the way to the main menu, when the guest is in another worldspace than the
+host, or when the setting is turned off.
+
+| Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
+|---|---|---|
+| `bWeatherSync` | 1 | 0: the host does not send its weather and a guest does not follow it (an override already set is released) |
+
+Known risk: a guest who saves while following the host's weather may keep that weather in the save as an override
+(not verified whether the game saves it); the console command `ReleaseWeatherOverride` gives the region its weather
+back. Test state: built 2026-11-29, not yet tested in game.

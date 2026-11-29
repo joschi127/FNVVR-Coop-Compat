@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance and ArmSync settings.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync and bWeatherSync settings.
 
 #pragma once
 
@@ -57,6 +57,7 @@ struct Config
     std::vector<std::string> patches;
     bool showAddress = false;
     bool syncRadio = true;
+    bool weatherSync = true;  // FNVVR-Coop-Compat: guests follow the host's weather
     bool chat = true;
     int chatKey = 21;
     bool chatSpeech = true;

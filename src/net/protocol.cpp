@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync).
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync) and the
+// WeatherState message (weather sync).
 
 #include "net/protocol.h"
 
@@ -1481,6 +1482,23 @@ namespace net
         return r.F32(m.daysPassed) && m.daysPassed >= 0 && m.daysPassed <= 100000 && r.F32(m.hour) && m.hour >= 0 &&
             m.hour <= 24 && r.U8(m.day) && m.day >= 1 && m.day <= 31 && r.U8(m.month) && m.month <= 11 &&
             r.U16(m.year) && r.AtEnd();
+    }
+
+    // FNVVR-Coop-Compat: weather sync
+    Bytes Encode(const WeatherState& m)
+    {
+        Writer w(MsgType::WeatherState);
+        w.U32(m.space);
+        w.U32(m.weather);
+        w.U32(m.from);
+        w.F32(m.percent);
+        return w.Take();
+    }
+
+    bool Decode(Reader& r, WeatherState& m)
+    {
+        return r.U32(m.space) && r.U32(m.weather) && m.weather != 0 && r.U32(m.from) && r.F32(m.percent) &&
+            m.percent >= 0 && m.percent <= 1 && r.AtEnd();
     }
 
     Bytes Encode(const SaveOrder& m)

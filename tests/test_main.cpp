@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): tests for gamepad controls and prompt names,
-// and for arm sync.
+// and for arm sync and weather sync.
 
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
@@ -5173,6 +5173,14 @@ TEST(a_wait_vote_reaches_everyone_and_everyone_waits)
     GameTime heard;
     CHECK(RunUntil({&host, &a, &b}, [&] { return a.TakeGameTime(heard); }));
     CHECK(heard.hour == 12.f && heard.day == 20);
+    // FNVVR-Coop-Compat: weather sync
+    WeatherState weather;
+    weather.space = 0xDA726;
+    weather.weather = 0x10A9A7;
+    host.SendWeather(weather);
+    WeatherState heardWeather;
+    CHECK(RunUntil({&host, &a, &b}, [&] { return a.TakeHostWeather(heardWeather); }));
+    CHECK(heardWeather.space == 0xDA726 && heardWeather.weather == 0x10A9A7 && heardWeather.from == 0);
     a.Stop();
     b.Stop();
     host.Stop();
@@ -6614,6 +6622,29 @@ TEST(player_arms_round_trip_quantised)
     Bytes distant = Encode(in);
     Reader rf(distant);
     CHECK(rf.Type(type) && Decode(rf, out) && std::fabs(out.hands[0][0] - kMaxArmReach) < 0.1f);
+}
+
+// FNVVR-Coop-Compat: weather sync
+TEST(weather_state_round_trip_and_rejects)
+{
+    auto trip = [](WeatherState in, WeatherState& out) {
+        Bytes b = Encode(in);
+        Reader r(b);
+        MsgType t;
+        return r.Type(t) && t == MsgType::WeatherState && Decode(r, out);
+    };
+    WeatherState in{0xDA726, 0x10A9A7, 0x16A1D3, 0.25f};
+    WeatherState out;
+    CHECK(trip(in, out) && out.space == in.space && out.weather == in.weather && out.from == in.from &&
+        out.percent == in.percent);
+    CHECK(!trip(WeatherState{0xDA726, 0, 0, 0.f}, out));             // no weather
+    CHECK(!trip(WeatherState{0xDA726, 0x10A9A7, 0, 1.5f}, out));     // fade past its end
+    CHECK(!trip(WeatherState{0xDA726, 0x10A9A7, 0, -0.1f}, out));
+    Bytes b = Encode(in);
+    b.push_back(0);
+    Reader r(b);
+    MsgType t;
+    CHECK(r.Type(t) && !Decode(r, out));
 }
 
 TEST(player_arms_reject_unknown_parts_and_trailing_bytes)

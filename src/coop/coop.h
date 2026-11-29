@@ -331,6 +331,8 @@ namespace coop
         uint32_t m_lastGameTimeSent = 0;
         net::GameTime m_hostTime;
         bool m_hostTimeNew = false;
+        net::WeatherState m_hostWeather;  // FNVVR-Coop-Compat: weather sync
+        bool m_hostWeatherNew = false;
     };
 
     class Coop : private SessionState
@@ -511,6 +513,16 @@ namespace coop
         void AnswerWait(bool yes);
         std::vector<WaitEvent> TakeWaitEvents() { return std::move(m_waitEvents); }
         void SetMyGameTime(const net::GameTime& t) { m_myGameTime = t; m_hasGameTime = true; }
+        // FNVVR-Coop-Compat: weather sync. The host sends its weather to joined friends; a friend takes the newest
+        void SendWeather(const net::WeatherState& w);
+        bool TakeHostWeather(net::WeatherState& out)
+        {
+            if (!m_hostWeatherNew)
+                return false;
+            out = m_hostWeather;
+            m_hostWeatherNew = false;
+            return true;
+        }
         bool TakeGameTime(net::GameTime& out)
         {
             if (!m_hostTimeNew)
