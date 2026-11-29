@@ -2647,12 +2647,24 @@ namespace coop
     void Coop::AnnounceArms(PeerId peer)
     {
         // No parts: only says that we take them. Unknown to the original mod, which logs it once and goes on.
-        if (!m_armSync)
+        if (!m_armSync || !m_takeArms)
             return;
         PlayerArms none;
         none.playerId = m_role == Role::Host ? kHostPlayerId : m_myId;
         none.timeMs = GetTickCount();
         m_net->Send(peer, Encode(none));
+    }
+
+    bool Coop::ArmsGoOut() const
+    {
+        if (!InGame() || !m_armSync)
+            return false;
+        if (m_role != Role::Host)
+            return m_hostKnowsArms;
+        for (const auto& [peer, p] : m_players)
+            if (p.joined && p.knowsArms)
+                return true;
+        return false;
     }
 
     void Coop::HeardArms(const PlayerArms& m)
@@ -2661,7 +2673,7 @@ namespace coop
         if (it == m_remotes.end())
             return;
         it->second.arms = FromMessage(m);
-        it->second.armsAt = m.valid ? GetTickCount() : 0;
+        it->second.armsAt = m.valid ? GetTickCount() | 1 : 0;
     }
 
     void Coop::SendMyArms(uint32_t now)
@@ -2686,7 +2698,7 @@ namespace coop
             m_net->Send(1, data, false);
         m_sentArms = m_myArms;
         m_sentNoArms = !m_hasMyArms;
-        m_lastArmsSent = now;
+        m_lastArmsSent = now | 1;
     }
 
     void Coop::SetNpcs(uint32_t space, std::vector<NpcState> npcs)

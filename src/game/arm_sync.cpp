@@ -135,19 +135,6 @@ namespace game
             t.has = true;
         }
 
-        // The cached bones are still the skeleton's: a rebuilt character may reuse the same addresses
-        bool BonesIntact(const Slot& s)
-        {
-            for (int i = 0; i < kBones; ++i)
-                if (char* bone = s.bones[i])
-                {
-                    const char* name = Field<const char*>(bone, kName);
-                    if (!name || _stricmp(name, kBoneNames[i]) != 0)
-                        return false;
-                }
-            return true;
-        }
-
         char* AsNode(char* object)
         {
             using Fn = char*(__thiscall*)(char*);
@@ -249,8 +236,17 @@ namespace game
             Slot& s = *it;
             NoteThread("Arm sync", g_saidThread);
             void* root = actor->GetNiNode();
-            if (!root || root != s.root || !BonesIntact(s))
+            if (!root)
                 return;
+            if (root != s.root)
+            {
+                s.root = root;
+                s.turned = {};
+            }
+            // Found again each frame from the character's own skeleton: kept ones could be freed meanwhile when the
+            // character is rebuilt (a few dozen nodes, at most four characters)
+            s.bones = {};
+            FindBones(static_cast<char*>(root), s.bones, 0);
             BodyFrame body = BodyFrame::Of({actor->posX, actor->posY, actor->posZ}, actor->rotZ);
             float pitch = actor->rotX;
             if (s.pose.valid & ArmPose::kLeft)
@@ -296,7 +292,22 @@ namespace game
                HookCall(kPostAnimationListCall, reinterpret_cast<const void*>(&AfterListAnimation)) == g_listCallWas;
     }
 
-    bool ReadMyArms(const coop::Pose& me, ArmPose& out, uint32_t now, float* bodyHeading)
+    namespace
+    {
+        // An angle in -pi..pi, and in 0..2pi as the game's heading
+        float WrapAngle(float a)
+        {
+            return std::remainder(a, 6.28318531f);
+        }
+
+        float WrapPositive(float a)
+        {
+            a = std::fmod(a, 6.28318531f);
+            return a < 0 ? a + 6.28318531f : a;
+        }
+    }
+
+    bool ReadMyArms(const coop::Pose& me, ArmPose& out, uint32_t now, float* bodyHeading, float bodyTurn)
     {
         struct Export
         {
@@ -334,9 +345,25 @@ namespace game
             return false;
         // The body's heading: the player's heading is it plus the head's yaw
         bool hasBody = (e.valid & 0x08) != 0 && std::isfinite(e.bodyHeading);
-        float heading = hasBody ? e.bodyHeading : me.heading;
-        if (hasBody && bodyHeading)
-            *bodyHeading = heading;
+        float heading = me.heading;
+        if (hasBody)
+        {
+            // FNVVR's body turns only with the stick. The body sent here keeps an offset to it: it follows the head
+            // turned farther than bodyTurn (turning round in the room), and faces the look while moving (the moves
+            // are relative to the look, so the character does not slide sideways)
+            static float s_offset = 0;
+            if ((me.moves & 0x0F) != 0)
+                s_offset = WrapAngle(me.heading - e.bodyHeading);
+            else
+            {
+                float look = WrapAngle(me.heading - (e.bodyHeading + s_offset));
+                if (std::fabs(look) > bodyTurn)
+                    s_offset = WrapAngle(s_offset + look - std::copysign(bodyTurn, look));
+            }
+            heading = WrapPositive(e.bodyHeading + s_offset);
+            if (bodyHeading)
+                *bodyHeading = heading;
+        }
         BodyFrame body = BodyFrame::Of({me.x, me.y, me.z}, heading);
         auto v = [](const float* f) { return V3{f[0], f[1], f[2]}; };
         out = ArmPose{};
@@ -383,7 +410,7 @@ namespace game
                     }
             if (!slot)
                 return;
-            if (slot->ref != ref || slot->root != root || !BonesIntact(*slot))
+            if (slot->ref != ref || slot->root != root)
             {
                 *slot = Slot{};
                 slot->ref = ref;

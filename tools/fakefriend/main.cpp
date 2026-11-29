@@ -817,7 +817,7 @@ int main(int argc, char** argv)
             const net::PlayerLooks& theirs = coop.Looks().begin()->second;
             looksSaved = looks::Save(NextToExe(saveLooksTo), theirs);
             LOG_INFO("%s %s's looks to %s", looksSaved ? "Saved" : "Couldn't save", theirs.name.c_str(), saveLooksTo);
-            saveLooksTo = looksSaved ? nullptr : saveLooksTo;
+            saveLooksTo = nullptr;  // tried once
         }
         if (armShow && health > 0)
             armShowing.Update(coop, now);

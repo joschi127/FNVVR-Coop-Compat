@@ -238,6 +238,7 @@ Config Config::Load(const std::string& iniPath)
     c.dragDistanceBack = Number(Read(iniPath, "DragDistanceBack", "70"), 0, 300, 70);    // FNVVR-Coop-Compat
     c.armSync = Read(iniPath, "ArmSync", "1") != "0";                                      // FNVVR-Coop-Compat
     c.armSyncRange = Number(Read(iniPath, "ArmSyncRange", "3000"), 0, 20000, 3000);        // FNVVR-Coop-Compat
+    c.armSyncBodyTurn = Number(Read(iniPath, "ArmSyncBodyTurn", "60"), 10, 75, 60);        // FNVVR-Coop-Compat
     c.desyncNotices = Read(iniPath, "DesyncNotices", "1") != "0";
     c.syncRadio = Read(iniPath, "SyncRadio", "1") != "0";
     c.chat = Read(iniPath, "Chat", "1") != "0";

@@ -1,6 +1,7 @@
 # 0002: Arm sync: a VR player's arms and head on their character
 
-- Status: Accepted (prototype, build `0.1.11+fnvvr.11`; headset test pending)
+- Status: Accepted (prototype, build `0.1.11+fnvvr.11`, reworked up to `0.1.11+fnvvr.13`; headset sessions h17 and h17b
+  passed with the fake friend, a test with two players is pending)
 - Date: 2026-11-28
 - Decided by: the maintainer
 
@@ -28,8 +29,9 @@ Option 2.
   along their heading) and sends them as a new message `PlayerArms` (about 50 bytes, at most 20 times a second,
   once a second while still; the host passes it on). Without FNVVR or outside VR nothing is sent.
 - **Only to those who take them**: each side sends one `PlayerArms` without parts when joining, which says it knows
-  the message. Arms go only to those who did. The original New Vegas Co-op logs that first message once as
-  unexpected and goes on, so playing with it stays possible.
+  the message. Arms go only to those who did. The original New Vegas Co-op logs each such message as unexpected and
+  goes on (only this one reaches it), so playing with it stays possible. A PC whose hook could not be installed does
+  not say it takes them.
 - **Receiving**: after the game's step that follows an actor's animation (`Actor::HandlePostAnimationActions`,
   called for other actors at 0x00947A25 and 0x00978269), the character's upper arm and forearm are turned so that
   the wrist reaches the hand (the elbow bends down and out), the hand turns to where the controller points, and the
@@ -61,6 +63,14 @@ Option 2.
 - A review with fresh context found no blocking problem; fixed: a head or hand turned on top of its animation is not
   added up when the animation leaves the bone alone, the bones are moved under the lock, cached bones are checked by
   name, the hook knows its previous target before patching, and an old pose from FNVVR is not sent.
+- 2026-11-29, headset sessions h17 and h17b (FNVVR emulator runs c81, c82, c82b in between): poses, natural arms,
+  head, mirror and smoothness all good; the head turn came after the body heading below.
+- 2026-11-29, a second review with fresh context: the body heading went out also to players who do not take arms
+  (their view of the character then faced the play area's forward, without a turned head); FNVVR's body turns only
+  with the stick, so turning round in the room twisted the arms backwards, and walking while looking aside slid the
+  character sideways; cached bones could be read after the character was rebuilt. Changed: the body heading goes out
+  only while someone takes the arms; the sent body follows the head once it turns farther than `ArmSyncBodyTurn`
+  degrees (default 60) and faces the look while moving; the bones are found again each frame.
 
 ## Consequences
 

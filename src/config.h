@@ -29,6 +29,7 @@ struct Config
     // them, and moves other players' characters' arms and heads to theirs within this many game units.
     bool armSync = true;
     int armSyncRange = 3000;
+    int armSyncBodyTurn = 60;  // FNVVR-Coop-Compat: degrees the head turns before the body follows
     bool desyncNotices = true;
     int fieldOfView = 0;
     bool friendMarkers = true;

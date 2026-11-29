@@ -200,7 +200,7 @@ namespace coop
         bool m_hasPose = false;
         uint32_t m_lastPoseSent = 0;
         ArmPose m_myArms, m_sentArms;     // FNVVR-Coop-Compat: arm sync
-        bool m_hasMyArms = false, m_sentNoArms = true, m_hostKnowsArms = false, m_armSync = true;
+        bool m_hasMyArms = false, m_sentNoArms = true, m_hostKnowsArms = false, m_armSync = true, m_takeArms = true;
         uint32_t m_lastArmsSent = 0;
         bool m_gearToSend = false;
         std::vector<HitReport> m_hits;
@@ -379,6 +379,10 @@ namespace coop
         void SetMyArms(const ArmPose* arms);
         // Off (ArmSync=0): neither says it takes arms when joining nor sends any, so none come either
         void SetArmSync(bool on) { m_armSync = on; }
+        // FNVVR-Coop-Compat: whether this PC can show others' arms (says so on joining); false when the hook failed
+        void SetTakeArms(bool on) { m_takeArms = on; }
+        // FNVVR-Coop-Compat: whether this player's arms go out to anyone (someone said it takes them)
+        bool ArmsGoOut() const;
         void SetMyGear(std::vector<uint32_t> items);
         void ReportHit(uint32_t targetRef, float damage);
         void ReportPile(uint32_t hostRef, uint8_t kind) const;

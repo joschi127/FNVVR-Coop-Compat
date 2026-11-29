@@ -1063,12 +1063,13 @@ namespace
 
         coop::ArmPose mine;
         float bodyHeading = me.heading;
-        bool have = g_config.armSync && g_coop.InGame() && g_worldLoaded && game::ReadMyArms(me, mine, now, &bodyHeading);
+        bool have = g_config.armSync && g_coop.InGame() && g_worldLoaded &&
+                    game::ReadMyArms(me, mine, now, &bodyHeading, g_config.armSyncBodyTurn * 0.0174533f);
         g_coop.SetMyArms(have ? &mine : nullptr);
-        if (have && bodyHeading != me.heading)
+        if (have && bodyHeading != me.heading && g_coop.ArmsGoOut())
         {
             // Others see this player's character face where the body does, and the head turn on it: FNVVR turns
-            // the game's heading with the head
+            // the game's heading with the head. Only while the arms go out: without them the head would not turn
             coop::Pose shown = me;
             shown.heading = bodyHeading;
             g_coop.SetMyPose(shown);
@@ -2556,6 +2557,7 @@ namespace
             if (g_config.armSync)
             {
                 g_armSyncHooked = game::InstallArmSync();
+                g_coop.SetTakeArms(g_armSyncHooked);
                 if (g_armSyncHooked)
                     LOG_INFO("Arm sync: hooked the step after animations (VR players' arms and heads)");
                 else

@@ -95,11 +95,17 @@ an animation of its own, or is far away.
 |---|---|---|
 | `ArmSync` | 1 | 0: neither send this player's arms nor take others' (from the next join) |
 | `ArmSyncRange` | 3000 | Arms and heads move only on characters closer than this, game units |
+| `ArmSyncBodyTurn` | 60 | Degrees (10 to 75) the VR player's head turns against their character's body before the body turns along |
+
+The VR player's character keeps its body still while the head turns (FNVVR turns the game's heading with the head);
+the body follows once the head turns farther than `ArmSyncBodyTurn`, and faces the look while walking. Only while
+someone takes the arms; otherwise the character faces the look as without this build.
 
 To check it alone: `fakefriend ... arms` stands facing you and shows a series of named poses (its log says which,
 "Arms: now pointing to his left with the left hand"); `fakefriend ... mirror` sends your own arms back as a mirror
 image. Decision and alternatives: [ADR 0002](adr/0002-arm-sync.md). Test state: unit tests; FNVVR's emulator with the
-fake friend in both modes (all poses and the mirror as expected); headset pending.
+fake friend in both modes (all poses and the mirror as expected); headset sessions h17 and h17b with the fake friend
+passed; a test with two players is pending.
 
 ## Testing with fakefriend
 
