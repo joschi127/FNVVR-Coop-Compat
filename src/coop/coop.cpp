@@ -2673,7 +2673,8 @@ namespace coop
         if (it == m_remotes.end())
             return;
         it->second.arms = FromMessage(m);
-        it->second.armsAt = m.valid ? GetTickCount() | 1 : 0;
+        uint32_t at = GetTickCount();
+        it->second.armsAt = m.valid ? (at ? at : 1) : 0;  // 0 means none
     }
 
     void Coop::SendMyArms(uint32_t now)
@@ -2698,7 +2699,7 @@ namespace coop
             m_net->Send(1, data, false);
         m_sentArms = m_myArms;
         m_sentNoArms = !m_hasMyArms;
-        m_lastArmsSent = now | 1;
+        m_lastArmsSent = now ? now : 1;  // 0 means never
     }
 
     void Coop::SetNpcs(uint32_t space, std::vector<NpcState> npcs)

@@ -331,9 +331,18 @@ namespace game
                 LOG_INFO("Arm sync: FNVVR gives the head and hands; others see them on this player's character");
             }
         }
-        Export e{sizeof(Export)};
-        if (!s_fn || s_fn(&e) != 1)
+        // Says (debug) why there is no pose whenever that changes
+        static const char* s_why = "";
+        auto none = [](const char* why) {
+            if (std::strcmp(why, s_why) != 0)
+                LOG_DEBUG("Arm sync: %s", why);
+            s_why = why;
             return false;
+        };
+        Export e{sizeof(Export)};
+        int got = s_fn ? s_fn(&e) : -1;
+        if (got != 1)
+            return none(got == 0 ? "no pose from FNVVR (not in the game, or the view is moved)" : "no FNVVR pose export");
         // A pose FNVVR has not written again for a while is old (frames it does not draw)
         static uint32_t s_frame = 0, s_frameAt = 0;
         if (e.frame != s_frame)
@@ -342,7 +351,8 @@ namespace game
             s_frameAt = now;
         }
         else if (now - s_frameAt > 200)
-            return false;
+            return none("FNVVR's pose is old (no frame drawn for 200 ms)");
+        none("pose from FNVVR");
         // The body's heading: the player's heading is it plus the head's yaw
         bool hasBody = (e.valid & 0x08) != 0 && std::isfinite(e.bodyHeading);
         float heading = me.heading;
