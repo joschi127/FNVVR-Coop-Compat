@@ -69,6 +69,8 @@ namespace game
         bool m_reportedTalking = false;
         uint32_t m_reportedNpc = 0;
         uintptr_t m_lastSpoken = 0;
+        uint32_t m_lastSpokenInfo = 0;  // FNVVR-Coop-Compat: with the line's address, which the game can use again
+        int m_lastSpokenResponse = 0;
         uint32_t m_replyInfo = 0;
         int m_replyResponse = 0;
         coop::TalkLog m_talkLog;

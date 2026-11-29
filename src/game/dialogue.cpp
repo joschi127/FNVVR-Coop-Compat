@@ -359,9 +359,14 @@ namespace game
     {
         constexpr uint32_t kStartTalkingMs = 1000;
         Spoken spoken = talking ? SpokenNow() : Spoken{};
-        if (talking && spoken.id && spoken.id != m_lastSpoken && *spoken.text)
+        // FNVVR-Coop-Compat: a new line can reuse the last one's memory, so its line and response count as well
+        bool newLine = spoken.id != m_lastSpoken || spoken.info != m_lastSpokenInfo ||
+                       spoken.response != m_lastSpokenResponse;
+        if (talking && spoken.id && newLine && *spoken.text)
         {
             m_lastSpoken = spoken.id;
+            m_lastSpokenInfo = spoken.info;
+            m_lastSpokenResponse = spoken.response;
             if (uint32_t speaker = HostRef(partner))
             {
                 if (m_replyInfo && (spoken.info != m_replyInfo || spoken.response <= m_replyResponse))
@@ -415,7 +420,7 @@ namespace game
                 m_spokenLive = false;
         }
         if (!talking)
-            m_lastSpoken = 0, m_replyInfo = 0, m_replyResponse = 0;
+            m_lastSpoken = 0, m_lastSpokenInfo = 0, m_lastSpokenResponse = 0, m_replyInfo = 0, m_replyResponse = 0;
 
         bool host = m_coop->GetRole() == coop::Role::Host;
         coop::Pose me, at;
