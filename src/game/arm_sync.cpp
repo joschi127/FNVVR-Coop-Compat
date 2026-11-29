@@ -39,6 +39,9 @@ namespace game
                            kWorldTranslate = 0x8C, kChildren = 0xA0, kChildCount = 0xA6, kAsNodeSlot = 0x0C;
 
         constexpr float kWristBehindGrip = 6.0f;     // game units from the controller's grip back to the wrist
+        constexpr float kEyeAboveHeadBone = 6.0f;    // sent head over the head bone until it is learned (game units)
+        constexpr float kEyeOffsetLearn = 0.02f;     // share of each standing frame's measurement learned
+        constexpr float kMostCrouchShift = 80.0f;    // hands lowered at most this far for a crouch (game units)
         constexpr float kMostLookYaw = 1.31f;        // 75 degrees each way from the body
         constexpr float kMostLookPitch = 1.05f;      // 60 degrees up or down
 
@@ -65,6 +68,12 @@ namespace game
             ArmPose pose;
             float weight = 0;
             bool weaponOut = false;
+            bool sneaking = false;
+            // The sent head's height above the character's head bone, learned while the character stands: sneaking
+            // crouches the character far lower than the sender's head goes (docs/adr/0002-arm-sync.md)
+            bool hasEyeOffset = false;
+            float eyeOffset = 0;
+            float lastShift = 0;
             std::array<Turned, kTurnedCount> turned{};
         };
 
@@ -165,7 +174,31 @@ namespace game
             return body.forward * std::cos(pitch) - body.up * std::sin(pitch);
         }
 
-        void MoveArm(Slot& s, const BodyFrame& body, int hand, float pitch)
+        // How far the hands go down so that they stay at the crouched character's body: while it stands, nothing (and
+        // the sent head's height over its head bone is learned); while it sneaks, the sent head is put back where the
+        // head bone is now. Negative: down, in game units.
+        float CrouchShift(Slot& s, const BodyFrame& body)
+        {
+            char* head = s.bones[kHead];
+            if (!head || !(s.pose.valid & ArmPose::kHead))
+                return 0;
+            float boneZ = WorldPos(head).z - body.origin.z;
+            float measured = s.pose.head.z - boneZ;
+            if (!s.sneaking)
+            {
+                if (s.weight >= 1)
+                {
+                    s.eyeOffset = s.hasEyeOffset ? s.eyeOffset + (measured - s.eyeOffset) * kEyeOffsetLearn : measured;
+                    s.hasEyeOffset = true;
+                }
+                return 0;
+            }
+            float eye = s.hasEyeOffset ? s.eyeOffset : kEyeAboveHeadBone;
+            float shift = boneZ + eye - s.pose.head.z;
+            return std::fmax(-kMostCrouchShift, std::fmin(0.0f, shift));
+        }
+
+        void MoveArm(Slot& s, const BodyFrame& body, int hand, float pitch, float shift)
         {
             char* upper = s.bones[hand ? kRightUpper : kLeftUpper];
             char* fore = s.bones[hand ? kRightFore : kLeftFore];
@@ -182,7 +215,7 @@ namespace game
                 return;
             M3 handAnimated = ReadRotation(wrist, kWorldRotate);
             V3 aim = body.DirToWorld(h.aim);
-            V3 target = body.PointToWorld(h.pos) - aim * kWristBehindGrip;
+            V3 target = body.PointToWorld(h.pos) - aim * kWristBehindGrip + body.up * shift;
             // The elbow hangs down, a little out to its side and back
             V3 pole = body.DirToWorld({hand ? 0.6f : -0.6f, -0.4f, -1.0f});
             V3 reached;
@@ -249,10 +282,16 @@ namespace game
             FindBones(static_cast<char*>(root), s.bones, 0);
             BodyFrame body = BodyFrame::Of({actor->posX, actor->posY, actor->posZ}, actor->rotZ);
             float pitch = actor->rotX;
+            float shift = CrouchShift(s, body);
+            if ((shift < -1) != (s.lastShift < -1))
+                LOG_DEBUG("Arm sync: %08X's hands %s (%.0f units; head bone learned %s, %.1f over it)", actor->refID,
+                          shift < -1 ? "go down with its crouch" : "back at standing height", shift,
+                          s.hasEyeOffset ? "yes" : "no", s.eyeOffset);
+            s.lastShift = shift;
             if (s.pose.valid & ArmPose::kLeft)
-                MoveArm(s, body, ArmPose::kLeftHand, pitch);
+                MoveArm(s, body, ArmPose::kLeftHand, pitch, shift);
             if (s.pose.valid & ArmPose::kRight)
-                MoveArm(s, body, ArmPose::kRightHand, pitch);
+                MoveArm(s, body, ArmPose::kRightHand, pitch, shift);
             if (s.pose.valid & ArmPose::kHead)
                 MoveHead(s, body, pitch);
         }
@@ -393,7 +432,7 @@ namespace game
         return out.valid != 0;
     }
 
-    void SetCharacterArms(TESObjectREFR* ref, const ArmPose& pose, float weight, bool weaponOut)
+    void SetCharacterArms(TESObjectREFR* ref, const ArmPose& pose, float weight, bool weaponOut, bool sneaking)
     {
         if (!ref)
             return;
@@ -435,6 +474,7 @@ namespace game
             slot->pose = pose;
             slot->weight = weight > 1 ? 1 : weight;
             slot->weaponOut = weaponOut;
+            slot->sneaking = sneaking;
         }
         bool any = false;
         for (const Slot& s : g_slots)

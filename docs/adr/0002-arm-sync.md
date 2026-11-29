@@ -54,6 +54,13 @@ Option 2.
   hands are relative to it, and the player's own character is sent facing it, so that others see a still body and
   a turned head. Without that part (an older FNVVR) it stays as before.
 
+- **Sneaking** (2026-11-29, first real game for two): while the VR player sneaks, their character crouches far lower
+  than their head goes (the game lowers the first-person camera only a little, and in VR the player usually stays
+  standing), and the hands, placed from the character's feet, ended above its head. Now the height of the sent head
+  over the character's head bone is learned while the character stands (slowly, so a short physical crouch does not
+  count much); while it sneaks, the hands go down by as much as the sent head is above where the head bone now is
+  (at most 80 game units). Before anything is learned, the head is taken to be 6 units over the head bone.
+
 ## Test state
 
 - 2026-11-28, FNVVR emulator (runs c76, c76b): the hook runs on the game's main thread; the fake friend's skeleton has

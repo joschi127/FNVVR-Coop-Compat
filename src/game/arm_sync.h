@@ -28,8 +28,10 @@ namespace game
                     float bodyTurn = 1.0472f);
 
     // Main thread, each frame: the pose a character's arms and head go to, and how far (0: the game's own
-    // animation, 1: the pose). A weight of 0 stops it for that character.
-    void SetCharacterArms(TESObjectREFR* ref, const coop::ArmPose& pose, float weight, bool weaponOut);
+    // animation, 1: the pose). A weight of 0 stops it for that character. While it sneaks, the hands go down with
+    // its crouch (the sender stands taller than the crouched character).
+    void SetCharacterArms(TESObjectREFR* ref, const coop::ArmPose& pose, float weight, bool weaponOut,
+                          bool sneaking = false);
 
     // Main thread: forgets every character (leaving the game, or before their 3D goes away)
     void ForgetCharacterArms();

@@ -89,7 +89,8 @@ Others see where a VR player's hands and head are: their character points, waves
 as they do in the headset, while walking, sneaking and the rest stay the game's animations. Needs FNVVR (VR mod)
 with its export `FNVVR_BodyPose` on the VR player's PC and this build on the PCs that should see it (the
 original New Vegas Co-op ignores it). The arms blend back to the animation while the character is down, sits, plays
-an animation of its own, or is far away.
+an animation of its own, or is far away. While the character sneaks, the hands go down with its crouch, so that they stay at its
+body (the VR player usually stands taller than the crouched character).
 
 | Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
 |---|---|---|
