@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync modes arms and mirror.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync modes arms and mirror;
+// savelooks/looks (another player's looks kept in a file and worn).
 
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
@@ -7,6 +8,7 @@
 #include "log.h"
 
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -268,6 +270,49 @@ namespace
         private:
             bool m_mirroring = false;
         };
+    }
+
+    // FNVVR-Coop-Compat: savelooks=<file> keeps the first looks another player sends (their face, hair, name), and
+    // looks=<file> wears them, so that the fake friend looks like a real player in tests. The file holds the
+    // co-op message as hex.
+    namespace looks
+    {
+        constexpr const char* kHeader = "NVCoop looks 1";
+
+        bool Save(const std::string& path, const net::PlayerLooks& l)
+        {
+            FILE* f = nullptr;
+            if (fopen_s(&f, path.c_str(), "w") != 0 || !f)
+                return false;
+            std::fprintf(f, "%s\n", kHeader);
+            for (uint8_t b : net::Encode(l))
+                std::fprintf(f, "%02X", b);
+            std::fprintf(f, "\n");
+            std::fclose(f);
+            return true;
+        }
+
+        bool Load(const std::string& path, net::PlayerLooks& out)
+        {
+            FILE* f = nullptr;
+            if (fopen_s(&f, path.c_str(), "r") != 0 || !f)
+                return false;
+            char line[64] = {};
+            std::string hex;
+            bool ok = std::fgets(line, sizeof(line), f) && std::strncmp(line, kHeader, std::strlen(kHeader)) == 0;
+            for (int c; ok && (c = std::fgetc(f)) != EOF && hex.size() < 2 * net::kMaxMessageSize;)
+                if (std::isxdigit(c))
+                    hex.push_back(static_cast<char>(c));
+            std::fclose(f);
+            if (!ok || hex.size() % 2)
+                return false;
+            net::Bytes bytes;
+            for (size_t i = 0; i < hex.size(); i += 2)
+                bytes.push_back(static_cast<uint8_t>(std::strtoul(hex.substr(i, 2).c_str(), nullptr, 16)));
+            net::Reader r(bytes);
+            net::MsgType type;
+            return r.Type(type) && type == net::MsgType::PlayerLooks && net::Decode(r, out);
+        }
     }
 
     std::string NextToExe(const char* name)
@@ -610,7 +655,8 @@ namespace
             "      [npc=<ref id>]\n"
             "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n"
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
-            "      player's arms back, as a mirror image)\n");
+            "      player's arms back, as a mirror image)\n"
+            "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n");
         return 1;
     }
 }
@@ -630,6 +676,8 @@ int main(int argc, char** argv)
     bool npcCycle = false;
     uint32_t npcReal = 0;
     bool armShow = false, armMirror = false;
+    const char* saveLooksTo = nullptr;
+    const char* looksFrom = nullptr;
     const char* recordTo = nullptr;
     const char* replayFrom = nullptr;
     net::FakeLag lag;
@@ -665,6 +713,10 @@ int main(int argc, char** argv)
             npcCycle = true;
         else if (std::strcmp(argv[i], "arms") == 0)
             armShow = true;
+        else if (std::strncmp(argv[i], "savelooks=", 10) == 0)
+            saveLooksTo = argv[i] + 10;
+        else if (std::strncmp(argv[i], "looks=", 6) == 0)
+            looksFrom = argv[i] + 6;
         else if (std::strcmp(argv[i], "mirror") == 0)
             armMirror = true;
         else if (std::strncmp(argv[i], "record=", 7) == 0)
@@ -697,8 +749,22 @@ int main(int argc, char** argv)
     if (recordTo)
         still = true;
 
+    net::PlayerLooks wornLooks;
+    if (looksFrom)
+    {
+        if (!looks::Load(NextToExe(looksFrom), wornLooks))
+        {
+            LOG_ERROR("Can't read the looks %s", looksFrom);
+            return 1;
+        }
+        LOG_INFO("Wearing %s's looks from %s", wornLooks.name.c_str(), looksFrom);
+    }
+    bool looksSaved = false;
+
     coop::Coop coop;
     coop.GetSession().SetFakeLag(lag);
+    if (looksFrom)
+        coop.SetMyLooks(wornLooks);
     bool started = false;
     if (std::strcmp(argv[1], "join") == 0)
     {
@@ -746,6 +812,13 @@ int main(int argc, char** argv)
             replayer.Update(coop, now);
         else if (health > 0)
             walker.Update(coop, now);
+        if (saveLooksTo && !looksSaved && !coop.Looks().empty())
+        {
+            const net::PlayerLooks& theirs = coop.Looks().begin()->second;
+            looksSaved = looks::Save(NextToExe(saveLooksTo), theirs);
+            LOG_INFO("%s %s's looks to %s", looksSaved ? "Saved" : "Couldn't save", theirs.name.c_str(), saveLooksTo);
+            saveLooksTo = looksSaved ? nullptr : saveLooksTo;
+        }
         if (armShow && health > 0)
             armShowing.Update(coop, now);
         else if (armMirror && health > 0)
