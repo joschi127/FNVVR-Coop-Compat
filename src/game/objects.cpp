@@ -9,6 +9,7 @@
 
 #include "nvse/GameObjects.h"
 
+#include <array>
 #include <windows.h>
 
 namespace game
@@ -20,6 +21,29 @@ namespace game
         constexpr uint32_t kListMs = 2000;
         constexpr uint32_t kHealthLookMs = 250;
         constexpr uint32_t kHoldRewardsMs = 3000;
+
+        // FNVVR-Coop-Compat: the last plays of a group by a script, to count one repeated each frame only once (a fixed
+        // handful, no growing list)
+        constexpr uint32_t kRepeatMs = 2000;
+        struct RecentPlay { uint32_t ref = 0, group = 0, at = 0; };
+        std::array<RecentPlay, 32> g_recentPlays;
+        size_t g_nextRecent = 0;
+
+        bool RepeatedPlay(uint32_t ref, uint32_t group, uint32_t now)
+        {
+            for (RecentPlay& p : g_recentPlays)
+                if (p.ref == ref && p.group == group && now - p.at < kRepeatMs)
+                    return true;
+            for (RecentPlay& p : g_recentPlays)
+                if (p.ref == ref)
+                {
+                    p = {ref, group, now};
+                    return false;
+                }
+            g_recentPlays[g_nextRecent] = {ref, group, now};
+            g_nextRecent = (g_nextRecent + 1) % g_recentPlays.size();
+            return false;
+        }
     }
 
     bool Objects::Ours(coop::Coop& coop, uint32_t ref)
@@ -131,6 +155,11 @@ namespace game
         for (const ObjectChange& c : TakeObjectChanges())
         {
             if (!Ours(coop, c.ref))
+                continue;
+            // FNVVR-Coop-Compat: object scripts that play the same group each frame (the signs and lights at Primm,
+            // 2026-11-29: ~300 a second) were each noted, logged, sent and played again by every friend. The same
+            // group on the same object within kRepeatMs counts once.
+            if (c.played && RepeatedPlay(c.ref, c.group, now))
                 continue;
             bool kept = c.played ? m_host.Played(c.ref, c.destroyed, c.group, c.init) :
                 m_host.Destroyed(c.ref, c.destroyed);
