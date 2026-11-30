@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods; sitting in the furniture near a place.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -140,6 +140,7 @@ namespace game
         Script* g_questObject = nullptr;
         Script* g_itemCount = nullptr;
         Script* g_sitNearest = nullptr;
+        Script* g_sitNear = nullptr;  // FNVVR-Coop-Compat
         Script* g_reviveBar = nullptr;
         Script* g_talkText[kTalkSlots] = {};
         Script* g_talkPlace[kTalkSlots] = {};
@@ -1080,6 +1081,48 @@ namespace game
             "    if fDistance < fBest\n"
             "      set fBest to fDistance\n"
             "      set rBest to rChair\n"
+            "    endif\n"
+            "    set i to i + 1\n"
+            "  loop\n"
+            "  if rBest\n"
+            "    rBest.Activate rActor\n"
+            "  endif\n"
+            "  SetFunctionValue rBest\n"
+            "End\n");
+        // FNVVR-Coop-Compat: the actor activates the enabled furniture nearest a place (within fReach), which makes it
+        // sit there; a guest's copy of an NPC that sits on the host (docs/behaviour.md, "NPCs that sit")
+        g_sitNear = Compile("sit near",
+            "ref rActor\n"
+            "float fX\n"
+            "float fY\n"
+            "float fZ\n"
+            "float fReach\n"
+            "ref rChair\n"
+            "ref rBest\n"
+            "float fBest\n"
+            "float fDx\n"
+            "float fDy\n"
+            "float fDz\n"
+            "float fDistance\n"
+            "array_var aRefs\n"
+            "int i\n"
+            "Begin Function {rActor, fX, fY, fZ, fReach}\n"
+            "  let aRefs := GetRefs 39 1\n"
+            "  set fBest to fReach * fReach\n"
+            "  while i < ar_Size aRefs\n"
+            "    let rChair := aRefs[i]\n"
+            "    if rChair.GetDisabled == 0\n"
+            "      set fDx to rChair.GetPos x\n"
+            "      set fDx to fDx - fX\n"
+            "      set fDy to rChair.GetPos y\n"
+            "      set fDy to fDy - fY\n"
+            "      set fDz to rChair.GetPos z\n"
+            "      set fDz to fDz - fZ\n"
+            "      set fDistance to fDx * fDx + fDy * fDy + fDz * fDz\n"
+            "      if fDistance < fBest\n"
+            "        set fBest to fDistance\n"
+            "        set rBest to rChair\n"
+            "      endif\n"
             "    endif\n"
             "    set i to i + 1\n"
             "  loop\n"

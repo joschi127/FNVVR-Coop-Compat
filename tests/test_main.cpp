@@ -23,6 +23,7 @@
 #include "coop/shot_counter.h"
 #include "coop/vats_feel.h"
 #include "coop/talk_hold.h"  // FNVVR-Coop-Compat
+#include "coop/seat_follow.h"  // FNVVR-Coop-Compat
 #include "coop/face_tone.h"
 #include "coop/clock.h"
 #include "coop/control_prompt.h"
@@ -7101,4 +7102,37 @@ TEST(talk_hold_saves_list_reads_writes_and_stays_small)
     CHECK(!list.DropSave("Save 4"));
     CHECK(list.Add({"Save 5", 9, "b.esm"}) && list.count == 4);
     CHECK(list.DropSave("Save 5") && list.count == 2);
+}
+
+// FNVVR-Coop-Compat
+TEST(seat_follow_sits_near_the_seat_and_steers_otherwise)
+{
+    coop::SeatFollow seat;
+    CHECK(seat.Step(false, 0, 10, 1000) == coop::SeatDo::Steer);          // the host's NPC stands
+    CHECK(seat.Step(true, 0, coop::kSeatReach + 1, 1000) == coop::SeatDo::Steer);  // too far: walk it over
+    CHECK(seat.tries == 0);
+    CHECK(seat.Step(true, 0, 12, 1000) == coop::SeatDo::Sit);             // near: ask it to sit
+    CHECK(seat.tries == 1);
+    CHECK(seat.Step(true, 0, 12, 1001) == coop::SeatDo::Leave);           // waits between tries, never steers in
+    CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatTryEveryMs - 1) == coop::SeatDo::Leave);
+    CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatTryEveryMs) == coop::SeatDo::Sit);
+    for (int sitting = 1; sitting <= 4; ++sitting)                          // sits or sits down: left alone
+        CHECK(seat.Step(true, sitting, 12, 9000) == coop::SeatDo::Leave);
+    CHECK(seat.tries == 2);
+    CHECK(seat.Step(true, 5, 12, 9000) == coop::SeatDo::Sit);
+    CHECK(seat.tries == coop::kSeatTries);
+    CHECK(!seat.GaveUp(0, 9001));                                         // the last try still has its wait
+    CHECK(seat.Step(true, 0, 12, 20000) == coop::SeatDo::Leave);          // no tries left: stands where it is
+    CHECK(seat.GaveUp(0, 20000));
+    CHECK(!seat.GaveUp(0, 20001));                                        // said once
+    CHECK(seat.Step(true, 3, coop::kSeatReach + 50, 20000) == coop::SeatDo::Steer);  // sits elsewhere: copy as usual
+
+    CHECK(seat.Step(false, 3, 12, 21000) == coop::SeatDo::Steer);         // the host's stands up: all reset
+    CHECK(seat.tries == 0 && !seat.saidGaveUp);
+    CHECK(seat.Step(true, 0, 12, 22000) == coop::SeatDo::Sit);            // sits down again: tries again
+
+    coop::SeatFollow wrap;                                                 // tick counter wrapping
+    CHECK(wrap.Step(true, 0, 0, 0xFFFFFFFFu - 10) == coop::SeatDo::Sit);
+    CHECK(wrap.Step(true, 0, 0, 5) == coop::SeatDo::Leave);
+    CHECK(wrap.Step(true, 0, 0, coop::kSeatTryEveryMs) == coop::SeatDo::Sit);
 }

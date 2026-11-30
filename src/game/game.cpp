@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods; SitNear (NPCs that sit on the host).
 
 #include "game/game.h"
 #include "game/internal.h"
@@ -3955,6 +3955,17 @@ namespace game
     {
         NVSEArrayVarInterface::Element result;
         if (!g_sitNearest || !actor || !g_scripts->CallFunction(g_sitNearest, Player(), nullptr, &result, 1, actor))
+            return nullptr;
+        TESForm* form = result.GetTESForm();
+        return form && form->GetIsReference() ? static_cast<TESObjectREFR*>(form) : nullptr;
+    }
+
+    // FNVVR-Coop-Compat
+    TESObjectREFR* SitNear(TESObjectREFR* actor, float x, float y, float z, float reach)
+    {
+        NVSEArrayVarInterface::Element result;
+        if (!g_sitNear || !actor || !Player() || !g_scripts->CallFunction(g_sitNear, Player(), nullptr, &result, 5,
+            actor, FloatArg(x), FloatArg(y), FloatArg(z), FloatArg(reach)))
             return nullptr;
         TESForm* form = result.GetTESForm();
         return form && form->GetIsReference() ? static_cast<TESObjectREFR*>(form) : nullptr;

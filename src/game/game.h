@@ -1,7 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput;
 // HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud);
-// MenuOpen (holding a friend's talk partner).
+// MenuOpen (holding a friend's talk partner); SitNear (NPCs that sit on the host).
 
 #pragma once
 
@@ -217,6 +217,8 @@ namespace game
     void SetActorAlpha(TESObjectREFR* actor, float alpha);
     uint8_t PlayerDisabledControls();
     TESObjectREFR* SitInNearestChair(TESObjectREFR* actor);
+    // FNVVR-Coop-Compat: the actor sits in the furniture nearest that place, if one is within reach; that furniture
+    TESObjectREFR* SitNear(TESObjectREFR* actor, float x, float y, float z, float reach);
     uint32_t PlayedIdle(TESObjectREFR* ref);
     bool PlayIdle(TESObjectREFR* ref, uint32_t idleId);
     void PlayNpcAttack(TESObjectREFR* ref, uint8_t shots);

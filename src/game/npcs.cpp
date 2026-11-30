@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the
+// host is no longer steered into the seat (it stood on the chair); it is asked to sit in the same furniture.
 
 #include "game/npcs.h"
 
@@ -654,14 +656,18 @@ namespace game
             }
             if (!Is3DLoaded(actor))
                 continue;
+            // FNVVR-Coop-Compat: near the place of the host's sitting NPC ours sits too (coop/seat_follow.h)
+            float offSeat = std::hypot(current.x - pose.x, current.y - pose.y);
+            bool hostSitsHere = npc.sitting && offSeat <= coop::kSeatReach;
             if (coop::IsDue(now, e.nextSitCheck))
             {
                 e.nextSitCheck = now + kSitCheckEveryMs;
                 uint8_t flags;
                 int sitting;
                 Stance(actor, flags, sitting);
+                e.sitting = sitting;
                 bool sittingDown = sitting == 1 || sitting == 2;
-                if (npc.sitting || sitting < 1 || sitting > 4)
+                if (hostSitsHere || sitting < 1 || sitting > 4)
                     e.sittingSince = 0;
                 else if (!e.sittingSince && !sittingDown)
                     e.sittingSince = now;
@@ -676,7 +682,38 @@ namespace game
                     continue;
                 }
             }
-            e.puppet.Update(actor, pose, now);
+            switch (e.seat.Step(npc.sitting, e.sitting, offSeat, now))
+            {
+            case coop::SeatDo::Steer:
+                e.legsLetGo = false;
+                e.puppet.Update(actor, pose, now);
+                break;
+            case coop::SeatDo::Sit:
+                if (!e.legsLetGo)
+                {
+                    e.puppet.Release(actor);
+                    e.legsLetGo = true;
+                }
+                ++m_askedToSit;
+                if (TESObjectREFR* seat = SitNear(actor, pose.x, pose.y, pose.z, coop::kSeatFurnitureReach))
+                    LOG_DEBUG("NPCs: %08X sits on the host; asked ours to sit in %08X (try %u of %u)", ref,
+                        RefId(seat), e.seat.tries, coop::kSeatTries);
+                else
+                    LOG_DEBUG("NPCs: %08X sits on the host, but no furniture here is within %.0f units of its place "
+                        "(try %u of %u); ours stands where it is", ref, coop::kSeatFurnitureReach, e.seat.tries,
+                        coop::kSeatTries);
+                break;
+            case coop::SeatDo::Leave:
+                if (!e.legsLetGo)
+                {
+                    e.puppet.Release(actor);
+                    e.legsLetGo = true;
+                }
+                if (e.seat.GaveUp(e.sitting, now))
+                    LOG_INFO("NPCs: our copy of %s (%08X) still doesn't sit after %u tries while the host's sits; "
+                        "left standing where it is", Name(actor), ref, coop::kSeatTries);
+                break;
+            }
 
             if (npc.health != e.hostHealth)
             {
@@ -1002,9 +1039,9 @@ namespace game
         else if (!first)
             LOG_INFO("NPCs: copying %zu of the %zu the host shares; brought %u over from elsewhere; showed %u attacks "
                 "(%u not shown) and %u reloads; killed %u; matched health %u times; played %u idles; gave %u "
-                "weapons; stood up %u; brought back %u that died or fell here but not on the host (in 30 s); took "
-                "%.2f ms a frame on average", m_entries.size(), shared, m_brought, m_attacksShown, m_attacksNotShown,
-                m_reloadsShown, m_kills, m_healthSets, m_idles, m_weapons, m_stoodUp, m_deadHere,
+                "weapons; stood up %u; asked to sit %u times; brought back %u that died or fell here but not on the "
+                "host (in 30 s); took %.2f ms a frame on average", m_entries.size(), shared, m_brought, m_attacksShown, m_attacksNotShown,
+                m_reloadsShown, m_kills, m_healthSets, m_idles, m_weapons, m_stoodUp, m_askedToSit, m_deadHere,
                 m_updates ? m_updateMs / m_updates : 0.0);
         if (!first && (m_madeCount || m_unmadeCount || !m_made.empty()))
             LOG_INFO("NPCs: %zu copies we made of ones the host's game made while playing or rolled differently "
@@ -1018,6 +1055,6 @@ namespace game
         m_shareMs = m_updateMs = 0;
         m_shares = m_updates = m_brought = m_reloads = 0;
         m_attacks = m_attacksShown = m_attacksNotShown = m_kills = m_healthSets = m_idles = 0;
-        m_deadHere = m_weapons = m_stoodUp = m_reloadsShown = 0;
+        m_deadHere = m_weapons = m_stoodUp = m_askedToSit = m_reloadsShown = 0;
     }
 }

@@ -225,6 +225,23 @@ whose save was deleted stays until newer ones push it out (harmless). Test state
 tested in game (unit tests for the hold and let-go decisions and the file's lines; `fakefriend talk talknpc=<ref>`
 sends such a conversation).
 
+## NPCs that sit
+
+A guest's NPCs are copies steered to where the host's are. A sitting NPC's place is inside its chair, so a copy that
+did not sit as well (its own AI was in another state, or could not walk to the chair while co-op held its legs) was
+steered into the chair and stood on top of it (seen with Easy Pete in Goodsprings). Now, when the host's NPC sits and
+the guest's copy is within 200 units of it, co-op lets go of the copy's legs and asks it to sit in the furniture nearest
+the host's NPC (within 128 units; the furniture is activated by the copy, as the game does it), up to 3 times, 2 seconds
+apart; while the copy sits or sits down it is left alone (no steering, no turning). If it still does not sit, it stays
+standing where it is instead of being pushed into the seat. Further away it is walked over as before; when the host's NPC
+stands up, a copy that still sits is moved out of its seat as before. No setting, no new message (the host already sent
+"sits"). Log (debug): "NPCs: <ref> sits on the host; asked ours to sit in <furniture>", "... no furniture here is within
+128 units of its place", and once "still doesn't sit after 3 tries". To check it alone: `fakefriend host ... npc=<ref>
+npcsit=<x>,<y>,<z>[,<heading>]` shares that NPC standing 150 units beside the place for 20 s, then sitting there for
+40 s, and again (log "Now NPC <ref> sits at its seat"); the game joins it with `Mode=auto` started after fakefriend.
+Test state: built 2026-11-30 after a game for two (Easy Pete stood on his chair on the guest); unit tests for the
+decisions; not yet tested in game.
+
 ## Weather
 
 The original New Vegas Co-op syncs the game clock but not the weather, so each player's game picks its own (a weather

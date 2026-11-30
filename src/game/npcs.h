@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the host sits too.
 
 #pragma once
 
@@ -7,6 +8,7 @@
 #include "coop/coop.h"
 #include "coop/given_rounds.h"
 #include "coop/holds.h"
+#include "coop/seat_follow.h"  // FNVVR-Coop-Compat
 #include "coop/shot_counter.h"
 #include "game/game.h"
 #include "game/puppet.h"
@@ -53,6 +55,10 @@ namespace game
             coop::GivenRounds rounds;
             uint32_t nextSitCheck = 0;
             uint32_t sittingSince = 0;
+            // FNVVR-Coop-Compat: the host's NPC sits (coop/seat_follow.h)
+            coop::SeatFollow seat;
+            int sitting = 0;          // GetSitting of our copy at the last sit check
+            bool legsLetGo = false;   // the puppet let go of its legs while it sits or is asked to
             uint32_t gearChanges = 0;
             uint32_t nextGearCheck = 0;
             uint32_t dressings = 0;
@@ -129,6 +135,7 @@ namespace game
         uint32_t m_updates = 0;
         uint32_t m_attacks = 0, m_attacksShown = 0, m_attacksNotShown = 0, m_kills = 0, m_healthSets = 0;
         uint32_t m_idles = 0, m_deadHere = 0, m_weapons = 0, m_reloads = 0, m_stoodUp = 0, m_reloadsShown = 0;
+        uint32_t m_askedToSit = 0;  // FNVVR-Coop-Compat
         bool m_warnedFull = false;
         bool m_foundNone = true;
     };

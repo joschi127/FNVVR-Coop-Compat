@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts for the place in the world of name plates and chat above heads.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts for the place in the world of name plates and chat above heads; sitting in the furniture near a place.
 
 #pragma once
 
@@ -160,6 +160,7 @@ namespace game
     extern Script* g_questObject;
     extern Script* g_itemCount;
     extern Script* g_sitNearest;
+    extern Script* g_sitNear;  // FNVVR-Coop-Compat
     extern Script* g_reviveBar;
     extern Script* g_talkText[kTalkSlots];
     extern Script* g_talkPlace[kTalkSlots];
