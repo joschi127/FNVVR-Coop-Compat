@@ -374,7 +374,7 @@ void Speech::Run()
                 uint32_t waitMs = 250;
                 for (const Prepared& p : m_prepared)
                 {
-                    if (!p.status.ready && !p.status.failed && !p.rendering)
+                    if (!p.status.ready && !p.status.failed && !p.status.finished && !p.rendering)
                         waitMs = 0;
                     if (p.play && p.status.ready && !p.status.started && !p.status.finished && !p.stop)
                     {
@@ -434,8 +434,9 @@ void Speech::Run()
                         if (!p || p->stop)
                             stops.push_back({l.id, p ? p->fadeMs : kCutFadeMs});
                     }
+                // a line stopped before it was rendered isn't rendered anymore
                 for (Prepared& p : m_prepared)
-                    if (!p.status.ready && !p.status.failed && !p.rendering)
+                    if (!p.status.ready && !p.status.failed && !p.status.finished && !p.rendering)
                     {
                         p.rendering = true;
                         renderId = p.id;
@@ -522,7 +523,9 @@ void Speech::Run()
                     p->rendering = false;
                     p->status.rateBoost = boost;
                     p->status.cut = cut;
-                    if (ok)
+                    if (p->status.finished)
+                        p->mono = {};  // stopped while it was rendered: its samples go
+                    else if (ok)
                     {
                         p->status.lengthMs = LengthMs(mono.size());
                         p->mono = std::move(mono);
