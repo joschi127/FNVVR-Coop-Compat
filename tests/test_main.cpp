@@ -7102,6 +7102,15 @@ TEST(talk_hold_saves_list_reads_writes_and_stays_small)
     CHECK(!list.DropSave("Save 4"));
     CHECK(list.Add({"Save 5", 9, "b.esm"}) && list.count == 4);
     CHECK(list.DropSave("Save 5") && list.count == 2);
+
+    uint32_t played = 0, last = 0xFFFFFFFFu - 1000;                    // play time after a listed save loaded
+    played = coop::HeldAfterLoadPlayed(played, last, last + 3000, 3000);
+    CHECK(played == 3000);
+    played = coop::HeldAfterLoadPlayed(played, 2000, 2000 + 60000, 3000);  // no world for a minute: barely counts
+    CHECK(played == 9000);
+    for (uint32_t t = 0; played < coop::kHeldAfterLoadMostMs; t += 3000)
+        played = coop::HeldAfterLoadPlayed(played, t, t + 3000, 3000);
+    CHECK(played == coop::kHeldAfterLoadMostMs);
 }
 
 // FNVVR-Coop-Compat: NPCs we let go that stayed (or may yet become) restrained

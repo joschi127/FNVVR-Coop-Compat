@@ -17,7 +17,8 @@ namespace game
     // or moves on, the friend leaves, co-op stops, the NPC is unloaded, dies or fights, after 5 minutes, while the
     // pause or sleep/wait menu is open and right before a save we start, and when a save loads or on the main menu.
     // A save the game makes on its own while we hold (quicksave, autosave) keeps the NPC restrained; such saves are
-    // listed in NVCoop-held.txt (coop::HeldInSaves), and when one loads, also after a restart, the NPC is let go.
+    // listed in NVCoop-held.txt (coop::HeldInSaves), and when one loads, also after a restart, the NPC is let go
+    // the first time it is loaded within 10 minutes of play.
     class TalkHold
     {
     public:
@@ -51,5 +52,7 @@ namespace game
         uint32_t m_afterLoad[coop::kHeldInSavesMost] = {};
         std::string m_loadedSave;
         uint32_t m_nextAfterLoad = 0;
+        uint32_t m_afterLoadPlayed = 0, m_afterLoadLastLook = 0;  // ms of play since it loaded, counted at each look
+        bool m_afterLoadLooked = false;
     };
 }

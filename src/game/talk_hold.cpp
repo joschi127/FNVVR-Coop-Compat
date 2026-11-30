@@ -205,6 +205,9 @@ namespace game
             ref = 0;
         m_loadedSave = save;
         m_nextAfterLoad = 0;
+        m_afterLoadPlayed = 0;
+        m_afterLoadLastLook = 0;
+        m_afterLoadLooked = false;
         if (save.empty() || m_file.empty())
             return;
         coop::HeldInSaves list = ReadFile();
@@ -237,6 +240,17 @@ namespace game
         m_nextAfterLoad = now + kAfterLoadEveryMs;
         if (!m_nextAfterLoad)
             m_nextAfterLoad = 1;
+        bool any = false;
+        for (uint32_t id : m_afterLoad)
+            any = any || id;
+        if (!any)
+            return;
+        if (m_afterLoadLooked)
+            m_afterLoadPlayed = coop::HeldAfterLoadPlayed(m_afterLoadPlayed, m_afterLoadLastLook, now,
+                kAfterLoadEveryMs);
+        m_afterLoadLooked = true;
+        m_afterLoadLastLook = now;
+        bool late = m_afterLoadPlayed >= coop::kHeldAfterLoadMostMs;
         for (uint32_t& id : m_afterLoad)
         {
             if (!id)
@@ -248,7 +262,16 @@ namespace game
                 continue;
             }
             if (!Is3DLoaded(ref))
+            {
+                if (late)
+                {
+                    LOG_INFO("Dialogue: %s (%08X) from \"%s\" wasn't loaded within 10 minutes of play; no longer "
+                        "looked for (it may be restrained for another reason by then)", Name(ref), id,
+                        m_loadedSave.c_str());
+                    id = 0;
+                }
                 continue;  // looked at again when it is loaded
+            }
             if (Restrained(ref))
             {
                 if (Free(ref))

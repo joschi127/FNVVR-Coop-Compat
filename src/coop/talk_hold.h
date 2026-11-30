@@ -162,6 +162,19 @@ namespace coop
         return true;
     }
 
+    // After a listed save loaded, its NPCs are let go the first time each is loaded, but looked for only during
+    // kHeldAfterLoadMostMs of play: much later a quest may have restrained the NPC for its own reasons. Play time is
+    // the time between looks, at most twice the look interval each (time without a world barely counts).
+    constexpr uint32_t kHeldAfterLoadMostMs = 10 * 60 * 1000;
+
+    inline uint32_t HeldAfterLoadPlayed(uint32_t played, uint32_t lastLook, uint32_t now, uint32_t lookEveryMs)
+    {
+        uint32_t step = now - lastLook;
+        if (step > 2 * lookEveryMs)
+            step = 2 * lookEveryMs;
+        return played + step;
+    }
+
     // The kept lines, at most kHeldInSavesMost, oldest first
     struct HeldInSaves
     {
