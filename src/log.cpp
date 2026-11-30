@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): older logs kept in logs-archive/; a log
+// another copy of the game writes is left alone with its previous one.
 
 #include "log.h"
 
@@ -95,6 +97,18 @@ namespace
             DeleteFileA((std::string(archive) + "\\" + kept[i]).c_str());
     }
 
+    // FNVVR-Coop-Compat: another copy of the game writes this log (it is open without sharing writes)
+    bool WrittenElsewhere(const char* path)
+    {
+        HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(h);
+            return false;
+        }
+        return GetLastError() == ERROR_SHARING_VIOLATION;
+    }
+
     void Writer()
     {
         for (;;)
@@ -118,6 +132,9 @@ void Log::Open(const char* folder)
             const char* suffix = i == 1 ? "" : (i == 2 ? "-2" : (i == 3 ? "-3" : "-4"));
             std::snprintf(path, sizeof(path), "%sNVCoop%s.log", folder, suffix);
             std::snprintf(previous, sizeof(previous), "%sNVCoop%s.previous.log", folder, suffix);
+            // FNVVR-Coop-Compat: a log another copy writes keeps its previous one (it was archived before the open failed)
+            if (WrittenElsewhere(path))
+                continue;
             if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
             {
                 char name[32];
