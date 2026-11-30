@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -120,6 +121,25 @@ namespace
             waveOutSetVolume(p.out, level | (level << 16));
             Sleep(fadeMs / kSteps);
         }
+    }
+
+    // FNVVR-Coop-Compat: Windows' voices add silence before and after a line; a line read aloud before a
+    // conversation goes on starts and ends where the voice does (a little kept)
+    void TrimSilence(std::vector<int16_t>& mono)
+    {
+        constexpr int kQuiet = 300;
+        constexpr size_t kKeep = kRate / 50;  // 20 ms
+        size_t first = 0, last = mono.size();
+        while (first < last && std::abs(mono[first]) < kQuiet)
+            ++first;
+        while (last > first && std::abs(mono[last - 1]) < kQuiet)
+            --last;
+        if (first >= last)
+            return;
+        first = first > kKeep ? first - kKeep : 0;
+        last = (std::min)(mono.size(), last + kKeep);
+        mono.erase(mono.begin() + static_cast<ptrdiff_t>(last), mono.end());
+        mono.erase(mono.begin(), mono.begin() + static_cast<ptrdiff_t>(first));
     }
 
     // FNVVR-Coop-Compat: a line longer than maxMs ends at maxMs, faded over the last few ms
@@ -498,12 +518,17 @@ void Speech::Run()
                 int boost = 0;
                 bool cut = false;
                 bool ok = render(renderText, renderStyle, 0, mono);
+                if (ok)
+                    TrimSilence(mono);
                 if (ok && renderMax)
                 {
                     boost = coop::SpeechRateBoost(LengthMs(mono.size()), renderMax);
                     std::vector<int16_t> faster;
                     if (boost && render(renderText, renderStyle, boost, faster))
+                    {
+                        TrimSilence(faster);
                         mono.swap(faster);
+                    }
                     else
                         boost = 0;
                     cut = CutAt(mono, renderMax);
