@@ -7,7 +7,8 @@
 > button actually bound; quick start is offered once the player stands up in Doc's house, which keeps the camera
 > from staying rolled sideways; guests see the host's weather; the host (or a solo player) also saves every few
 > minutes into rotating "Autosave timed N" slots; a chosen dialogue line is read aloud with the player's chat voice on
-> every PC before the NPC answers (network protocol 79). Fork notes: [docs/guidelines.md](docs/guidelines.md), behaviour of the changes:
+> every PC before the NPC answers (network protocol 79); the host holds the NPC a guest talks with, so its schedule
+> does not walk it away mid-conversation. Fork notes: [docs/guidelines.md](docs/guidelines.md), behaviour of the changes:
 > [docs/behaviour.md](docs/behaviour.md).
 >
 > Tested in **guided headset sessions**: the test tool talks to the player in the headset through the game itself

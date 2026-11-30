@@ -130,6 +130,7 @@ namespace game
         m_asked = name;
         m_askedAt = now;
         Notify("Autosaving...");
+        g_talkHold.BeforeSave(now);  // the save keeps the NPC a friend talks with free
         RunConsoleLine(("save \"" + name + "\"").c_str());
     }
 

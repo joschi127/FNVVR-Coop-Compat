@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput;
-// HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud).
+// HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud);
+// MenuOpen (holding a friend's talk partner).
 
 #pragma once
 
@@ -327,6 +328,8 @@ namespace game
     int ExteriorCellBuffer();
     bool InMenuMode();
     void OpenMenus(char* out, size_t size);
+    // FNVVR-Coop-Compat: whether the menu with this id (1012 sleep/wait, 1013 pause menu, ...) is open
+    bool MenuOpen(uint32_t id);
     bool QuantityPromptOpen();
     bool SetFieldOfView(int degrees);
     bool ReadMyLooks(net::PlayerLooks& out);

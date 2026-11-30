@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync, bWeatherSync,
-// iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud).
+// iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud);
+// bHoldTalkPartner.
 
 #include "config.h"
 #include "log.h"
@@ -82,6 +83,7 @@ void Config::LoadPlayer(const std::string& path)
         Write(path, "bSkipDlcPopups", skipDlcPopups);
         Write(path, "bSyncRadio", syncRadio);
         Write(path, "bWeatherSync", weatherSync);  // FNVVR-Coop-Compat
+        Write(path, "bHoldTalkPartner", holdTalkPartner);  // FNVVR-Coop-Compat
         Write(path, "iAutosaveMinutes", autosaveMinutes);  // FNVVR-Coop-Compat
         Write(path, "iAutosaveSlots", autosaveSlots);      // FNVVR-Coop-Compat
         Write(path, "bDesyncNotices", desyncNotices);
@@ -150,6 +152,7 @@ void Config::LoadPlayer(const std::string& path)
     skipDlcPopups = flag("bSkipDlcPopups", skipDlcPopups);
     syncRadio = flag("bSyncRadio", syncRadio);
     weatherSync = flag("bWeatherSync", weatherSync);  // FNVVR-Coop-Compat
+    holdTalkPartner = flag("bHoldTalkPartner", holdTalkPartner);  // FNVVR-Coop-Compat
     autosaveMinutes = number("iAutosaveMinutes", autosaveMinutes, 0, 60);  // FNVVR-Coop-Compat
     autosaveSlots = number("iAutosaveSlots", autosaveSlots, 1, 10);        // FNVVR-Coop-Compat
     desyncNotices = flag("bDesyncNotices", desyncNotices);

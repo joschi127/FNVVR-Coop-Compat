@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): "The last IP address" comes first when joining,
-// hosting by IP first when hosting; arm sync; weather sync; timed autosave; chosen dialogue lines read aloud.
+// hosting by IP first when hosting; arm sync; weather sync; timed autosave; chosen dialogue lines read aloud;
+// the host holds the NPC a guest talks with.
 
 #include "nvse/PluginAPI.h"
 
@@ -92,6 +93,7 @@
     game::Progress g_progress;
     game::SleepWait g_sleepWait;
     game::Weather g_weather;  // FNVVR-Coop-Compat: weather sync
+    game::TalkHold g_talkHold;  // FNVVR-Coop-Compat: the host holds the NPC a guest talks with
     std::string g_loadingSaveName;  // FNVVR-Coop-Compat: the save being loaded (weather sync)
     game::TimedAutosave g_timedAutosave;  // FNVVR-Coop-Compat: timed autosave
     game::Dialogue g_dialogue;
@@ -2515,6 +2517,8 @@ namespace
             AskAboutCompanion(now);
         g_sleepWait.Update(now);
         g_weather.Update(g_coop, now, g_config.weatherSync, g_worldLoaded && !g_loadingSave);  // FNVVR-Coop-Compat
+        // FNVVR-Coop-Compat: the host holds the NPC a guest talks with
+        g_talkHold.Update(g_coop, now, g_config.holdTalkPartner, g_worldLoaded && !g_loadingSave);
         g_timedAutosave.Update(now);  // FNVVR-Coop-Compat
         if (g_coop.GetRole() == coop::Role::Friend)
             FollowHostSaves(now);
@@ -2628,6 +2632,8 @@ namespace
             // FNVVR-Coop-Compat: the region gets its weather back before the world goes
             g_weather.Release(msg->type == NVSEMessagingInterface::kMessage_PreLoadGame ? "loading a save" :
                 "back to the main menu");
+            g_talkHold.Release(msg->type == NVSEMessagingInterface::kMessage_PreLoadGame ? "loading a save" :
+                "back to the main menu");  // FNVVR-Coop-Compat
             g_leftoverCharacters.clear();  // FNVVR-Coop-Compat: they belong to the save left behind
             if (msg->type == NVSEMessagingInterface::kMessage_PreLoadGame)
             {
@@ -2674,6 +2680,7 @@ namespace
             LOG_INFO("Saved: %s", file.c_str());
             g_coop.SetCurrentSave(coop::SaveNameOf(file));
             g_timedAutosave.Saved(coop::SaveNameOf(file), GetTickCount());  // FNVVR-Coop-Compat
+            g_talkHold.Saved(coop::SaveNameOf(file));  // FNVVR-Coop-Compat: a save made while we hold an NPC
             if (g_coop.GetRole() == coop::Role::Host && g_coop.InGame())
                 g_coop.ShareSave(file, false);
             if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
@@ -2697,6 +2704,7 @@ namespace
             g_timedAutosave.Loaded(GetTickCount());  // FNVVR-Coop-Compat
             if (msg->data)
                 g_weather.Loaded(g_loadingSaveName);  // FNVVR-Coop-Compat: an override of ours left in the save goes
+            g_talkHold.Loaded(msg->data ? g_loadingSaveName : std::string());  // FNVVR-Coop-Compat
             g_loadingSaveName.clear();
             OnWorldLoaded();
             break;

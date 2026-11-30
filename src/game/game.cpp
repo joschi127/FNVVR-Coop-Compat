@@ -1227,6 +1227,17 @@ namespace game
         }
     }
 
+    bool MenuOpen(uint32_t id)  // FNVVR-Coop-Compat
+    {
+        uint32_t ids[addr::kMenuStackSlots] = {};
+        if (!ReadMenuStack(ids))
+            return false;
+        for (uint32_t open : ids)
+            if (open == id)
+                return true;
+        return false;
+    }
+
     bool QuantityPromptOpen()
     {
         uint32_t ids[addr::kMenuStackSlots] = {};

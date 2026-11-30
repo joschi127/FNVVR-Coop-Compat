@@ -305,7 +305,8 @@ namespace
     // chosen line (short and long by turns) and, when that line has been said (lead + its length + gap, as the
     // plugin does), the answer as a subtitle, then its stop. The line's length comes from rendering it here with
     // Windows' speech (the game PC renders the same). Every send and every chosen line received is logged with its
-    // tick, so on one PC the logs show the timing exactly.
+    // tick, so on one PC the logs show the timing exactly. While it talks, a host with bHoldTalkPartner holds the NPC
+    // talknpc names (log "Dialogue: holding ...", "... let go (the conversation ended)").
     namespace talk
     {
         constexpr uint32_t kEveryMs = 15000;

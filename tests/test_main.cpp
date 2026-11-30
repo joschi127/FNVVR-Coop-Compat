@@ -22,6 +22,7 @@
 #include "coop/sha256.h"
 #include "coop/shot_counter.h"
 #include "coop/vats_feel.h"
+#include "coop/talk_hold.h"  // FNVVR-Coop-Compat
 #include "coop/face_tone.h"
 #include "coop/clock.h"
 #include "coop/control_prompt.h"
@@ -7029,4 +7030,47 @@ TEST(timed_autosave_slots_go_round_after_the_newest)
         CHECK(coop::HostSaveOf("Josh", copy) == name);
         CHECK(coop::IsAutosave(name));
     }
+}
+
+// FNVVR-Coop-Compat: holding a friend's talk partner (bHoldTalkPartner)
+TEST(talk_hold_holds_the_partner_and_lets_go_for_each_reason)
+{
+    coop::TalkHoldFacts f;
+    f.partner = 0x00104C80;
+    CHECK(coop::TalkHoldWants(f, 0));
+    CHECK(!coop::TalkHoldWants(f, 0x00104C80));  // left alone in this conversation
+    CHECK(!coop::TalkHoldLetGo(f).why);          // nothing held
+    f.savePoint = true;
+    CHECK(!coop::TalkHoldWants(f, 0));
+    f.savePoint = false;
+    f.off = "co-op stopped";
+    CHECK(!coop::TalkHoldWants(f, 0));
+    f.off = nullptr;
+
+    f.held = 0x00104C80;
+    f.heldLoaded = f.heldAlive = f.heldRestrained = true;
+    CHECK(!coop::TalkHoldWants(f, 0));  // one at a time
+    CHECK(!coop::TalkHoldLetGo(f).why);
+    auto letGo = [&](coop::TalkHoldFacts g) { return coop::TalkHoldLetGo(g); };
+    coop::TalkHoldFacts g = f;
+    g.off = "the setting is off";
+    CHECK(letGo(g).why == g.off && !letGo(g).leaveAlone);
+    g = f, g.partner = 0;
+    CHECK(letGo(g).why && !letGo(g).leaveAlone);
+    g = f, g.partner = 0x00104C81;  // talks with someone else: let go, the new one may be held
+    CHECK(letGo(g).why && !letGo(g).leaveAlone);
+    g = f, g.heldLoaded = false;
+    CHECK(letGo(g).why && !letGo(g).leaveAlone);
+    g = f, g.heldAlive = false;
+    CHECK(letGo(g).why && !letGo(g).leaveAlone);
+    g = f, g.heldInCombat = true;
+    CHECK(letGo(g).why && !letGo(g).leaveAlone);
+    g = f, g.savePoint = true;
+    CHECK(letGo(g).why && !letGo(g).leaveAlone);
+    g = f, g.heldRestrained = false;  // someone else let go: not taken again
+    CHECK(letGo(g).why && letGo(g).leaveAlone);
+    g = f, g.heldFor = coop::kTalkHoldMostMs - 1;
+    CHECK(!letGo(g).why);
+    g.heldFor = coop::kTalkHoldMostMs;
+    CHECK(letGo(g).why && letGo(g).leaveAlone);
 }

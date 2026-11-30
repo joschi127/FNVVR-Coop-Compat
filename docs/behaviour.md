@@ -197,6 +197,29 @@ needs a real conversation in the game.
 Test state: built 2026-11-30, not yet tested in game (unit tests for the message, the line cleaning and the rate
 steps; `fakefriend talk` checked between two fakefriends on one PC).
 
+## Holding the NPC a guest talks with
+
+The host's game runs every NPC; a guest's NPCs are copies placed where the host's are. So when a guest talks with
+someone the host's game has no conversation with (Easy Pete in the evening, for example), that NPC's schedule walks
+it away on both PCs while the guest's dialogue is still open. Now the host holds that NPC while the guest talks: its
+game restrains it (`SetRestrained 1`: it stays where it is and runs no AI routine) and lets it go again
+(`SetRestrained 0`) when the conversation ends or moves on to someone else, the guest leaves, co-op stops, the NPC
+dies, fights or is no longer loaded, after 5 minutes at the most, while the host has the pause menu or the sleep/wait
+menu open (where it may save) or a loading screen shows, right before the host saves for everyone or makes a timed
+autosave (and not again for 3 seconds), before a save loads and on the way to the main menu. Only one NPC is held at
+a time, and only on the host. An NPC that is already restrained (by a quest, for example) is left as it is. Log:
+"Dialogue: holding <name> (<ref>) while <guest> talks with them", "Dialogue: <name> (<ref>) let go (<reason>)".
+
+| Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
+|---|---|---|
+| `bHoldTalkPartner` | 1 | Read on the host; 0: the NPC a guest talks with follows its schedule as before |
+
+Known limit: the restrained state is part of the NPC in a save. Saves the game makes on its own while a guest talks
+(quicksave, the game's autosaves) can't be seen coming and keep the NPC restrained (log: "the game saved ... while we
+hold"); when such a save loads in the same game session, the NPC is let go again; after the game was restarted it
+stays restrained until the console command `SetRestrained 0` on it. Test state: built 2026-11-30, not yet tested in
+game (unit tests for the hold and let-go decisions; `fakefriend talk talknpc=<ref>` sends such a conversation).
+
 ## Weather
 
 The original New Vegas Co-op syncs the game clock but not the weather, so each player's game picks its own (a weather
