@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): chosen dialogue lines read aloud
+// (SpokenChoice, SpeechRateBoost).
 
 #pragma once
 
@@ -47,6 +49,15 @@ namespace coop
         bool Valid() const;
     };
     void ApplyVoiceEffect(std::vector<int16_t>& samples, uint32_t rate, VoiceEffect effect);
+
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md). The line as the list shows it,
+    // without marks in brackets ("[Speech 50/50]") or braces ("{whispers}"), spaces collapsed, at most
+    // kMaxSpokenChoice characters
+    constexpr size_t kMaxSpokenChoice = 300;
+    std::string SpokenChoice(std::string_view prompt);
+    // How many steps faster (0 to kMaxSpeechRateBoost) a line of lengthMs should be said to last about maxMs
+    constexpr int kMaxSpeechRateBoost = 3;
+    int SpeechRateBoost(uint32_t lengthMs, uint32_t maxMs);
 
     class ChatLimiter
     {

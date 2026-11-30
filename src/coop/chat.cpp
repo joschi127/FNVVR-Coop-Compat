@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): chosen dialogue lines read aloud
+// (SpokenChoice, SpeechRateBoost).
 
 #include "coop/chat.h"
 
@@ -45,6 +47,48 @@ namespace coop
         if (flat > 1)
             mix.pan = std::sin(std::atan2(dx, dy) - heading);
         return mix;
+    }
+
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+    std::string SpokenChoice(std::string_view prompt)
+    {
+        std::string out;
+        int square = 0, curly = 0;
+        for (char c : prompt)
+        {
+            auto u = static_cast<unsigned char>(c);
+            if (u == '[' || u == '{')
+            {
+                (u == '[' ? square : curly)++;
+                continue;
+            }
+            if ((u == ']' && square > 0) || (u == '}' && curly > 0))
+            {
+                (u == ']' ? square : curly)--;
+                continue;
+            }
+            if (square > 0 || curly > 0)
+                continue;
+            if (u < 0x20 || u == 0x7F)
+                u = ' ';
+            if (u == ' ' && (out.empty() || out.back() == ' '))
+                continue;
+            if (out.size() >= kMaxSpokenChoice)
+                break;
+            out.push_back(static_cast<char>(u));
+        }
+        while (!out.empty() && out.back() == ' ')
+            out.pop_back();
+        return out;
+    }
+
+    int SpeechRateBoost(uint32_t lengthMs, uint32_t maxMs)
+    {
+        // Windows' voices speak about 12 % faster for each step of their rate (10 steps: about three times)
+        if (maxMs == 0 || lengthMs <= maxMs)
+            return 0;
+        int steps = static_cast<int>(std::ceil(std::log(static_cast<double>(lengthMs) / maxMs) / std::log(1.116)));
+        return steps < 1 ? 1 : steps > kMaxSpeechRateBoost ? kMaxSpeechRateBoost : steps;
     }
 
     bool VoiceStyle::Valid() const

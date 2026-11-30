@@ -2957,6 +2957,23 @@ TEST(radios_play_the_hosts_songs)
     host.Stop();
 }
 
+// FNVVR-Coop-Compat: chosen dialogue lines read aloud
+TEST(chosen_dialogue_lines_are_spoken_without_marks)
+{
+    using coop::SpokenChoice;
+    CHECK(SpokenChoice("[Speech 50/50] You should let me go.") == "You should let me go.");
+    CHECK(SpokenChoice("{whispers}Hello  {laughs} there") == "Hello there");
+    CHECK(SpokenChoice("[SUCCEEDED] [Barter] Fine.") == "Fine.");
+    CHECK(SpokenChoice("a\tb\nc") == "a b c");
+    CHECK(SpokenChoice("[only a mark]").empty() && SpokenChoice("").empty());
+    CHECK(SpokenChoice("unclosed [mark").size() == std::string("unclosed").size());
+    CHECK(SpokenChoice(std::string(500, 'x')).size() == coop::kMaxSpokenChoice);
+    CHECK(coop::SpeechRateBoost(5000, 8000) == 0 && coop::SpeechRateBoost(5000, 0) == 0);
+    CHECK(coop::SpeechRateBoost(8800, 8000) == 1);
+    CHECK(coop::SpeechRateBoost(10500, 8000) == 3);
+    CHECK(coop::SpeechRateBoost(60000, 8000) == coop::kMaxSpeechRateBoost);
+}
+
 TEST(chat_lines_are_cleaned_and_limited)
 {
     using coop::CleanChat;
