@@ -7102,6 +7102,8 @@ TEST(talk_hold_saves_list_reads_writes_and_stays_small)
     CHECK(!list.DropSave("Save 4"));
     CHECK(list.Add({"Save 5", 9, "b.esm"}) && list.count == 4);
     CHECK(list.DropSave("Save 5") && list.count == 2);
+    CHECK(list.DropSave("SAVE 6") && list.count == 1);                 // names compared without case
+    CHECK(coop::SameSave("Quicksave", "quicksave") && !coop::SameSave("Save 1", "Save 10"));
 
     uint32_t played = 0, last = 0xFFFFFFFFu - 1000;                    // play time after a listed save loaded
     played = coop::HeldAfterLoadPlayed(played, last, last + 3000, 3000);

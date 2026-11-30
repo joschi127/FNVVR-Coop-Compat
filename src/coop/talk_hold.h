@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace coop
@@ -175,6 +176,9 @@ namespace coop
         return played + step;
     }
 
+    // Save names are file names: compared without case
+    inline bool SameSave(const std::string& a, const std::string& b) { return _stricmp(a.c_str(), b.c_str()) == 0; }
+
     // The kept lines, at most kHeldInSavesMost, oldest first
     struct HeldInSaves
     {
@@ -194,12 +198,13 @@ namespace coop
             entries[count++] = h;
             return true;
         }
-        // Drops every line of this save; true if one was dropped
+        // Drops every line of this save (names compared without case, as Windows compares file names); true if one
+        // was dropped
         bool DropSave(const std::string& save)
         {
             int kept = 0;
             for (int i = 0; i < count; ++i)
-                if (entries[i].save != save)
+                if (!SameSave(entries[i].save, save))
                     entries[kept++] = entries[i];
             bool dropped = kept != count;
             for (int i = kept; i < count; ++i)

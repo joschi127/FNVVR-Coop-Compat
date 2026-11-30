@@ -222,11 +222,12 @@ the game's autosaves) can't be seen coming and keep the NPC restrained (log: "th
 co-op still looks after to let go (above).
 Every such save is listed in `Data\config\NVCoop-held.txt` next to the player's `NVCoop.ini` (one line: the save's
 name, the NPC's id within its plugin and the plugin's file name; at most 4 lines, the oldest goes; malformed lines
-are dropped). When a listed save loads, also after the game was restarted, the NPC is let go as soon as it is loaded
+are dropped; save names are compared without case; the file is written to `NVCoop-held.txt.tmp` first and then
+put in place). When a listed save loads, also after the game was restarted, the NPC is let go as soon as it is loaded
 (looked at every 3 seconds until then or until the next load; log: "let go (held by co-op when the game saved ...)").
 It is looked for only the first time it is loaded after that load, and for at most 10 minutes of play; later a quest
 may restrain it for its own reasons, so it is then no longer looked for (log: "wasn't loaded within 10 minutes of
-play").
+play"). A save whose name co-op doesn't learn can't be listed (warning: "the save's name isn't known").
 A line goes when its save is saved again without a hold; the file is deleted when it is empty. A line
 whose save was deleted stays until newer ones push it out (harmless). Test state: built 2026-11-30, not yet
 tested in game (unit tests for the hold and let-go decisions and the file's lines; `fakefriend talk talknpc=<ref>`

@@ -160,6 +160,10 @@ namespace game
 
     void TalkHold::Saved(const std::string& save)
     {
+        if (save.empty() && (m_held || m_toFree.count))
+            LOG_WARN("Dialogue: the game saved while %s is restrained by us, but the save's name isn't known; it stays "
+                "restrained in that save and isn't listed in NVCoop-held.txt", m_held ? m_heldName.c_str() :
+                "an NPC we let go");
         if (save.empty() || m_file.empty())
             return;
         coop::HeldInSaves list = ReadFile();
@@ -218,7 +222,7 @@ namespace game
         for (int i = 0; i < list.count; ++i)
         {
             const coop::HeldInSave& h = list.entries[i];
-            if (h.save != save)
+            if (!coop::SameSave(h.save, save))
                 continue;
             uint32_t index = 0;
             while (index < mods.size() && _stricmp(mods[index].c_str(), h.plugin.c_str()) != 0)
@@ -309,11 +313,20 @@ namespace game
             DeleteFileA(m_file.c_str());
             return;
         }
+        // written whole to a temporary file first, then put in place, so a crash or full disk never leaves half a file
+        std::string temp = m_file + ".tmp";
         FILE* f = nullptr;
-        if (fopen_s(&f, m_file.c_str(), "w") != 0 || !f)
-            return LOG_WARN("Dialogue: couldn't write %s", m_file.c_str());
+        if (fopen_s(&f, temp.c_str(), "w") != 0 || !f)
+            return LOG_WARN("Dialogue: couldn't write %s", temp.c_str());
         for (int i = 0; i < list.count; ++i)
             std::fprintf(f, "%s\n", coop::FormatHeldLine(list.entries[i]).c_str());
-        std::fclose(f);
+        bool ok = !std::ferror(f);
+        ok = std::fclose(f) == 0 && ok;
+        if (!ok || !MoveFileExA(temp.c_str(), m_file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        {
+            LOG_WARN("Dialogue: couldn't write %s (error %lu); it stays as it was", m_file.c_str(),
+                ok ? GetLastError() : 0ul);
+            DeleteFileA(temp.c_str());
+        }
     }
 }
