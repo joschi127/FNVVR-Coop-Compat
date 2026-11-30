@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): weather sync (g_weather).
 
 #pragma once
 
@@ -22,6 +23,7 @@
 #include "game/activations.h"
 #include "game/progress.h"
 #include "game/sleepwait.h"
+#include "game/weather.h"
 #include "game/dialogue.h"
 #include "game/inspector.h"
 #include "game/mirror.h"
@@ -53,6 +55,7 @@ extern game::Terminals g_terminals;
 extern game::Activations g_activations;
 extern game::Progress g_progress;
 extern game::SleepWait g_sleepWait;
+extern game::Weather g_weather;  // FNVVR-Coop-Compat: weather sync
 extern game::Dialogue g_dialogue;
 extern game::Inspector g_inspector;
 extern game::Mirror g_mirror;

@@ -92,6 +92,7 @@
     game::Progress g_progress;
     game::SleepWait g_sleepWait;
     game::Weather g_weather;  // FNVVR-Coop-Compat: weather sync
+    std::string g_loadingSaveName;  // FNVVR-Coop-Compat: the save being loaded (weather sync)
     game::TimedAutosave g_timedAutosave;  // FNVVR-Coop-Compat: timed autosave
     game::Dialogue g_dialogue;
     game::Inspector g_inspector;
@@ -2632,6 +2633,7 @@ namespace
                 std::string file = MessageText(msg);
                 LOG_INFO("Loading a save: %s", file.c_str());
                 g_coop.SetCurrentSave(coop::SaveNameOf(file));
+                g_loadingSaveName = coop::SaveNameOf(file);  // FNVVR-Coop-Compat: weather sync
                 if (g_coop.GetRole() == coop::Role::Host && g_coop.InGame())
                     g_coop.ShareSave(file, true);
                 g_expectedLoad.clear();
@@ -2692,6 +2694,9 @@ namespace
             else
                 LOG_WARN("The save didn't load (the game says it failed)");
             g_timedAutosave.Loaded(GetTickCount());  // FNVVR-Coop-Compat
+            if (msg->data)
+                g_weather.Loaded(g_loadingSaveName);  // FNVVR-Coop-Compat: an override of ours left in the save goes
+            g_loadingSaveName.clear();
             OnWorldLoaded();
             break;
         case NVSEMessagingInterface::kMessage_NewGame:

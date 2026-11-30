@@ -10,6 +10,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 
 #include "nvse/GameForms.h"
@@ -24,6 +25,9 @@ namespace game
         // The same weather is set again only after this long, in case the sky reports it late or the game refused it
         constexpr uint32_t kSameAgainMs = 15000;
         constexpr uint32_t kSkyFull = 3;  // skyMode outdoors (0 none, 1 interior, 2 sky dome only)
+        // After our override was released for a save, it is set again no sooner than this (the save runs first)
+        constexpr uint32_t kAfterSaveMs = 3000;
+        constexpr size_t kMostRemembered = 16;
 
         struct SkyState
         {
@@ -162,7 +166,15 @@ namespace game
         m_applied = m_host.weather;
         m_appliedAt = now;
         if (ran)
+        {
             m_override = m_host.weather;
+            if (std::find(m_setThisSession.begin(), m_setThisSession.end(), m_override) == m_setThisSession.end())
+            {
+                if (m_setThisSession.size() >= kMostRemembered)
+                    m_setThisSession.erase(m_setThisSession.begin());
+                m_setThisSession.push_back(m_override);
+            }
+        }
         LOG_INFO("Weather: %s the host's weather %08X (ours was %08X)%s", along ? "fading to" : "forced",
             m_host.weather, sky.weather, ran ? "" : "; the console didn't take it");
     }
@@ -184,5 +196,32 @@ namespace game
         }
         RunConsoleLine("ReleaseWeatherOverride");
         LOG_INFO("Weather: released the override %08X (%s)", ours, why);
+    }
+
+    void Weather::BeforeSave(uint32_t now)
+    {
+        if (!m_override)
+            return;
+        Release("saving our linked save");
+        m_pending = true;  // the host's last weather is set again by the next follow tick
+        m_nextApply = now + kAfterSaveMs;
+    }
+
+    void Weather::Loaded(const std::string& save)
+    {
+        const uint8_t* sky = TheSky();
+        uint32_t left = sky ? FormIdAt(sky, addr::kSkyOverrideWeather) : 0;
+        if (!left)
+            return;
+        bool linked = save.compare(0, 8, "Co-op - ") == 0;
+        bool ours = std::find(m_setThisSession.begin(), m_setThisSession.end(), left) != m_setThisSession.end();
+        if (!linked && !ours)
+        {
+            LOG_INFO("Weather: the loaded save has the override %08X, not ours; left as it is", left);
+            return;
+        }
+        RunConsoleLine("ReleaseWeatherOverride");
+        LOG_INFO("Weather: released the override %08X left in the loaded save (%s)", left,
+            ours ? "one we set" : "a linked co-op save");
     }
 }

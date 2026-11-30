@@ -203,15 +203,22 @@ nothing. A guest who is outdoors in the same worldspace as the host takes it wit
 `SetWeather`, a fade, when the host's sky is fading from the weather the guest has), at most once every 2 seconds, as
 an override, so the guest's region does not change it back. The override is released again (`ReleaseWeatherOverride`)
 when co-op ends, before a save loads, on the way to the main menu, when the guest is in another worldspace than the
-host, or when the setting is turned off.
+host, or when the setting is turned off. It is also released right before the guest saves its linked save ("Co-op -
+<host> - ...", made whenever the host saves, also by the timed autosave), so that save keeps the region's weather; about
+3 seconds later the host's weather is set again (the guest's sky changes back and forth once per save).
+
+After a save loads, an override left in it is released (log: "released the override ... left in the loaded save") when
+it is a weather this guest set as an override since the game was started, or when the save is a linked co-op save. An
+override in any other save (a quest's scripted weather, for example) stays (log: "not ours; left as it is").
 
 | Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
 |---|---|---|
 | `bWeatherSync` | 1 | 0: the host does not send its weather and a guest does not follow it (an override already set is released) |
 
-Known risk: a guest who saves while following the host's weather may keep that weather in the save as an override
-(not verified whether the game saves it); the console command `ReleaseWeatherOverride` gives the region its weather
-back. Test state: built 2026-11-29, not yet tested in game.
+Known limit: the guest's own saves (quicksave, the game's autosaves, a save made in the menu) are not linked saves and
+are written while the host's weather is still set; if the game keeps the override in the save (not verified), loading
+it after the game was restarted keeps that weather until the console command `ReleaseWeatherOverride` gives the region
+its weather back. Test state: built 2026-11-29, the release around saves and loads 2026-11-30; not yet tested in game.
 
 ## Timed autosave
 
