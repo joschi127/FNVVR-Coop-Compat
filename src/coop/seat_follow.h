@@ -15,9 +15,9 @@ namespace coop
     constexpr float kSeatReach = 200;               // our copy this near the host's seated place: sit, don't steer
     constexpr float kSeatFurnitureReach = 128;      // furniture this near the host's seated place is the seat
     constexpr float kSeatSameSpot = 64;             // ours seated this near the host's seated place sits in its seat
-    constexpr uint32_t kSeatTryEveryMs = 2000;
+    constexpr uint32_t kSeatTryEveryMs = 7000;      // a copy standing beside the seat walks there first (~3-5 s)
     constexpr uint32_t kSeatTries = 3;              // per time the host's NPC sits down
-    constexpr uint32_t kSeatSettleMs = 1000;        // after asking, its legs stay free this long to start sitting down
+    constexpr uint32_t kSeatSettleMs = 6000;        // after asking, its legs stay free this long to walk over and sit down
 
     enum class SeatDo
     {
