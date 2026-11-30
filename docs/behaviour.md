@@ -127,8 +127,72 @@ both at once (the host learns the chosen answer only when the reply starts), so 
 |---|---|---|
 | `iTalkLogReplyLead` | 1000 | Milliseconds (0 to 3000) the chosen answer shows alone before the reply follows; 0: both at once |
 
+When the chooser reads their lines aloud (`bDialogueSpeech`, next section), the answer arrives at the click instead
+and the reply is not held back.
+
 Test state: built 2026-11-29 after the first real game for two (the answer seemed to come after the reply); not yet
 tested in game.
+
+## Chosen dialogue lines read aloud
+
+When a player picks a line in a conversation, it is read aloud with that player's chat voice (Windows' speech, the
+`iVoice...` settings) on their own PC and on the other players' PCs, and only then does the NPC answer. The players
+can sit side by side and hear each other's headsets, so both PCs start the line at about the same moment and the
+answer follows on every PC right after it.
+
+How it works:
+
+- The chooser's click on a line in the list (mouse, laser or gamepad) is held: the game does not see it yet. The line
+  as the list shows it, without marks such as `[Speech 50/50]` or `{whispers}`, goes to the other players at once
+  (a new `ChosenLine` message; the host passes it on to the others), and both sides start rendering it.
+- The chooser's PC plays it `iDialogueSpeechLeadMs` after the click; every other PC plays it
+  `iDialogueSpeechLeadMs` after it arrives. The network's delay is not added: on a home network it is a few
+  milliseconds.
+- When the chooser's line has been said (its rendered length after it started) plus `iDialogueSpeechGapMs`, the game
+  gets the held click, so the NPC's answer starts then. It gets the click only if the conversation, its partner and
+  the clicked line are still the same and the conversation still waits for a choice; otherwise the click is dropped
+  (logged) and the player picks again. While a click is held, further clicks in the list are not taken. A click
+  within about 0.6 s after the list appeared goes to the game as before (the game itself ignores clicks for 0.5 s
+  then), and so does a click while in combat.
+- A line longer than `iDialogueSpeechMaxMs` is said faster (up to three steps of the voice's rate) and, if still too
+  long, cut there with a short fade. Silence the voice adds before and after a line is cut off.
+- On the other PCs, a line that is rendered late skips what would already have been said, so it stays in step; if
+  the NPC's answer arrives while it is still playing, it fades out quickly (30 ms).
+- The chosen line shows in the talk log (`> JOSH: ...`) on the other PCs when it arrives. The reply is not sent again
+  when the answer starts, and the other PCs do not hold the answer back for `iTalkLogReplyLead`: the answer arrives
+  when it starts on the chooser's PC.
+- Without Windows' speech (or when rendering takes longer than `iDialogueSpeechRenderWaitMs`), the game gets the
+  click at once, as before. With `bDialogueSpeech = 0` nothing is held and no `ChosenLine` is sent; the other players
+  then see the answer first in the talk log as before (`iTalkLogReplyLead`). It works the same for the host and the
+  guests. Other players' lines are read aloud only within `iTalkLogRange` of the NPC or of that player's character,
+  at a volume and side by where that character stands (as chat lines).
+
+| Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
+|---|---|---|
+| `bDialogueSpeech` | 1 | 1: my chosen lines are read aloud and my game waits for them; 0: as before |
+| `bDialogueSpeechOthers` | 1 | 1: other players' chosen lines are read aloud here (within `iTalkLogRange`) |
+| `iDialogueSpeechVolume` | 80 | Volume (0 to 100) of chosen lines |
+| `iDialogueSpeechLeadMs` | 300 | Milliseconds (0 to 2000) from the click (or from its arrival) to the start: time for rendering |
+| `iDialogueSpeechGapMs` | 250 | Milliseconds (0 to 2000) between the end of the line and the answer |
+| `iDialogueSpeechMaxMs` | 8000 | Longest line in milliseconds (2000 to 30000); longer ones are said faster or cut |
+| `iDialogueSpeechRenderWaitMs` | 1500 | Milliseconds (200 to 5000) the chooser waits for rendering at most, then the game gets the click without speech |
+
+The settings are written into the file when it is first made, otherwise add them by hand.
+
+**Protocol:** the feature changes the timing between players, so the network protocol version is now 79 (upstream:
+78). Players with different builds cannot join each other (the existing version check refuses them); everyone needs
+this build.
+
+The log (`NVCoop.log`) has one line, with the tick (`GetTickCount`, ms), for each step: `click held`, `ChosenLine
+sent`, `our line rendered`, `our speech started`, `held click re-issued` (or `held click dropped` with the reason),
+`ChosenLine from ... received`, `...'s line started here` (with what was skipped) and `the answer in ...'s
+conversation arrived`. Comparing both PCs' logs shows how well they are in step. `fakefriend ... talk
+[talknpc=<ref id>]` plays the chooser's side every 15 s (a short and a long line, then the answer as a subtitle) and
+logs its ticks; on the same PC as the game, the two logs give the timing exactly. The chooser's side (the held click)
+needs a real conversation in the game.
+
+Test state: built 2026-11-30, not yet tested in game (unit tests for the message, the line cleaning and the rate
+steps; `fakefriend talk` checked between two fakefriends on one PC).
 
 ## Weather
 
