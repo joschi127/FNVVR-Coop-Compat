@@ -1,10 +1,11 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): chosen dialogue lines read aloud
-// (SpokenChoice, SpeechRateBoost).
+// (SpokenChoice, SpeechRateBoost, TrimSilence, CutAt).
 
 #include "coop/chat.h"
 
 #include <cmath>
+#include <cstdlib>
 
 namespace coop
 {
@@ -89,6 +90,37 @@ namespace coop
             return 0;
         int steps = static_cast<int>(std::ceil(std::log(static_cast<double>(lengthMs) / maxMs) / std::log(1.116)));
         return steps < 1 ? 1 : steps > kMaxSpeechRateBoost ? kMaxSpeechRateBoost : steps;
+    }
+
+    void TrimSilence(std::vector<int16_t>& mono, uint32_t rate)
+    {
+        constexpr int kQuiet = 300;
+        const size_t keep = rate / 50;  // 20 ms
+        size_t first = 0, last = mono.size();
+        while (first < last && std::abs(mono[first]) < kQuiet)
+            ++first;
+        while (last > first && std::abs(mono[last - 1]) < kQuiet)
+            --last;
+        if (first >= last)
+            return;
+        first = first > keep ? first - keep : 0;
+        last = last + keep < mono.size() ? last + keep : mono.size();
+        mono.erase(mono.begin() + static_cast<ptrdiff_t>(last), mono.end());
+        mono.erase(mono.begin(), mono.begin() + static_cast<ptrdiff_t>(first));
+    }
+
+    bool CutAt(std::vector<int16_t>& mono, uint32_t rate, uint32_t maxMs)
+    {
+        size_t most = static_cast<size_t>(maxMs) * rate / 1000;
+        if (!maxMs || mono.size() <= most)
+            return false;
+        mono.resize(most);
+        size_t fade = static_cast<size_t>(kSpeechCutFadeMs) * rate / 1000;
+        if (fade > most)
+            fade = most;
+        for (size_t i = 0; i < fade; ++i)
+            mono[most - 1 - i] = static_cast<int16_t>(mono[most - 1 - i] * static_cast<float>(i) / fade);
+        return true;
     }
 
     bool VoiceStyle::Valid() const

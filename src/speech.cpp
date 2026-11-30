@@ -28,7 +28,7 @@ namespace
     constexpr DWORD kRate = 22050;
     constexpr size_t kMaxPrepared = 4;           // FNVVR-Coop-Compat
     constexpr uint32_t kKeepFinishedMs = 30000;  // FNVVR-Coop-Compat: finished lines can be asked about this long
-    constexpr uint32_t kCutFadeMs = 30;          // FNVVR-Coop-Compat
+    constexpr uint32_t kCutFadeMs = coop::kSpeechCutFadeMs;  // FNVVR-Coop-Compat
 
     uint32_t LengthMs(size_t samples) { return static_cast<uint32_t>(samples * 1000 / kRate); }
 
@@ -121,38 +121,6 @@ namespace
             waveOutSetVolume(p.out, level | (level << 16));
             Sleep(fadeMs / kSteps);
         }
-    }
-
-    // FNVVR-Coop-Compat: Windows' voices add silence before and after a line; a line read aloud before a
-    // conversation goes on starts and ends where the voice does (a little kept)
-    void TrimSilence(std::vector<int16_t>& mono)
-    {
-        constexpr int kQuiet = 300;
-        constexpr size_t kKeep = kRate / 50;  // 20 ms
-        size_t first = 0, last = mono.size();
-        while (first < last && std::abs(mono[first]) < kQuiet)
-            ++first;
-        while (last > first && std::abs(mono[last - 1]) < kQuiet)
-            --last;
-        if (first >= last)
-            return;
-        first = first > kKeep ? first - kKeep : 0;
-        last = (std::min)(mono.size(), last + kKeep);
-        mono.erase(mono.begin() + static_cast<ptrdiff_t>(last), mono.end());
-        mono.erase(mono.begin(), mono.begin() + static_cast<ptrdiff_t>(first));
-    }
-
-    // FNVVR-Coop-Compat: a line longer than maxMs ends at maxMs, faded over the last few ms
-    bool CutAt(std::vector<int16_t>& mono, uint32_t maxMs)
-    {
-        size_t most = static_cast<size_t>(maxMs) * kRate / 1000;
-        if (!maxMs || mono.size() <= most)
-            return false;
-        mono.resize(most);
-        size_t fade = std::min<size_t>(most, kCutFadeMs * kRate / 1000);
-        for (size_t i = 0; i < fade; ++i)
-            mono[most - 1 - i] = static_cast<int16_t>(mono[most - 1 - i] * static_cast<float>(i) / fade);
-        return true;
     }
 
     void Finish(Playing& p)
@@ -519,19 +487,19 @@ void Speech::Run()
                 bool cut = false;
                 bool ok = render(renderText, renderStyle, 0, mono);
                 if (ok)
-                    TrimSilence(mono);
+                    coop::TrimSilence(mono, kRate);
                 if (ok && renderMax)
                 {
                     boost = coop::SpeechRateBoost(LengthMs(mono.size()), renderMax);
                     std::vector<int16_t> faster;
                     if (boost && render(renderText, renderStyle, boost, faster))
                     {
-                        TrimSilence(faster);
+                        coop::TrimSilence(faster, kRate);
                         mono.swap(faster);
                     }
                     else
                         boost = 0;
-                    cut = CutAt(mono, renderMax);
+                    cut = coop::CutAt(mono, kRate, renderMax);
                 }
                 std::lock_guard<std::mutex> lock(m_mutex);
                 if (Prepared* p = Find(renderId))

@@ -2974,6 +2974,35 @@ TEST(chosen_dialogue_lines_are_spoken_without_marks)
     CHECK(coop::SpeechRateBoost(60000, 8000) == coop::kMaxSpeechRateBoost);
 }
 
+// FNVVR-Coop-Compat: chosen dialogue lines read aloud
+TEST(spoken_lines_lose_the_voices_silence_and_are_cut_at_the_limit)
+{
+    constexpr uint32_t rate = 1000;  // 1 sample per ms: 20 samples kept on each side
+    std::vector<int16_t> mono(100, 10);
+    for (size_t i = 40; i < 60; ++i)
+        mono[i] = static_cast<int16_t>(i % 2 ? 2000 : -2000);
+    coop::TrimSilence(mono, rate);
+    CHECK(mono.size() == 60 && mono[20] == -2000 && mono[39] == 2000 && mono[0] == 10 && mono[59] == 10);
+    std::vector<int16_t> edges(30, 5000);
+    coop::TrimSilence(edges, rate);  // loud to both ends: nothing to cut
+    CHECK(edges.size() == 30);
+    std::vector<int16_t> quiet(50, 100);
+    coop::TrimSilence(quiet, rate);  // all quiet: left as it is
+    CHECK(quiet.size() == 50);
+    std::vector<int16_t> empty;
+    coop::TrimSilence(empty, rate);
+    CHECK(empty.empty());
+
+    std::vector<int16_t> line(500, 1000);
+    CHECK(!coop::CutAt(line, rate, 0) && line.size() == 500);    // no limit
+    CHECK(!coop::CutAt(line, rate, 500) && line.size() == 500);  // not longer than the limit
+    CHECK(coop::CutAt(line, rate, 200) && line.size() == 200);
+    CHECK(line[199] == 0 && line[199 - coop::kSpeechCutFadeMs] == 1000);
+    CHECK(line[185] > line[199] && line[185] < line[170]);       // fades down to the end
+    std::vector<int16_t> shortCut(100, 1000);
+    CHECK(coop::CutAt(shortCut, rate, 10) && shortCut.size() == 10 && shortCut[9] == 0);  // fade no longer than the line
+}
+
 TEST(chat_lines_are_cleaned_and_limited)
 {
     using coop::CleanChat;
