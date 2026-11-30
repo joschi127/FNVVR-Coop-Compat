@@ -414,10 +414,13 @@ void Speech::Run()
                         continue;
                     uint32_t late = now - p.startTick;
                     size_t skip = p.catchUp ? static_cast<size_t>(late) * kRate / 1000 : 0;
-                    p.status.started = true;
+                    // a line that can't be played now (too many playing) is dropped without starting, so a held
+                    // click doesn't wait for it; a late one with nothing left counts as said
+                    bool room = playing.size() + starts.size() < kMaxPlaying;
+                    p.status.started = room;
                     p.status.startedAt = now;
                     p.status.skippedMs = p.catchUp ? (std::min)(late, p.status.lengthMs) : 0;
-                    if (skip >= p.mono.size() || playing.size() + starts.size() >= kMaxPlaying)
+                    if (skip >= p.mono.size() || !room)
                     {
                         p.status.finished = true;
                         p.doneAt = now;
@@ -484,7 +487,14 @@ void Speech::Run()
                 if (!Play(part, s.volume, s.pan, *p))
                 {
                     LOG_WARN("Speech: a dialogue line couldn't be played");
-                    finished(s.id);
+                    std::lock_guard<std::mutex> lock(m_mutex);
+                    if (Prepared* d = Find(s.id))
+                    {
+                        // dropped, not started: a held click is given at once
+                        d->status.started = false;
+                        d->status.finished = true;
+                        d->doneAt = GetTickCount();
+                    }
                     continue;
                 }
                 playing.push_back({s.id, std::move(p)});
