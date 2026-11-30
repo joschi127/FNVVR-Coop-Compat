@@ -2759,6 +2759,7 @@ bool NVSEPlugin_Load(NVSEInterface* nvse)
     InstallCrashReporter();
     g_config = Config::Load(PluginFolder() + "NVCoop.ini");
     g_config.LoadPlayer(PlayerSettingsPath());
+    g_talkHold.SetFile(PluginFolder() + "..\\..\\config\\NVCoop-held.txt");  // FNVVR-Coop-Compat
     if (g_config.fakeLag.On())
         g_coop.GetSession().SetFakeLag(g_config.fakeLag);
     g_ourMode = coop::ModeFromSwitches(g_config.coopBalanced, g_config.friendlyFire);

@@ -7074,3 +7074,31 @@ TEST(talk_hold_holds_the_partner_and_lets_go_for_each_reason)
     g.heldFor = coop::kTalkHoldMostMs;
     CHECK(letGo(g).why && letGo(g).leaveAlone);
 }
+
+// FNVVR-Coop-Compat: saves that hold an NPC restrained (NVCoop-held.txt)
+TEST(talk_hold_saves_list_reads_writes_and_stays_small)
+{
+    coop::HeldInSave h{"Quicksave", 0x104C80, "FalloutNV.esm"};
+    std::string line = coop::FormatHeldLine(h);
+    CHECK(line == "Quicksave\t104C80\tFalloutNV.esm");
+    coop::HeldInSave back;
+    CHECK(coop::ParseHeldLine(line + "\r\n", back));
+    CHECK(back.save == "Quicksave" && back.low == 0x104C80 && back.plugin == "FalloutNV.esm");
+    CHECK(coop::ParseHeldLine("Save 7 Josh Goodsprings\t00ABCD\tMy Mod.esp", back) && back.save ==
+        "Save 7 Josh Goodsprings" && back.low == 0xABCD && back.plugin == "My Mod.esp");
+    for (const char* bad : {"", "Quicksave", "Quicksave\t104C80", "\t104C80\tFalloutNV.esm", "Quicksave\t\tFalloutNV.esm",
+             "Quicksave\tXYZ\tFalloutNV.esm", "Quicksave\t1104C80\tFalloutNV.esm", "Quicksave\t0\tFalloutNV.esm",
+             "Quicksave\t104C80\t", "Quicksave\t104C80\tFalloutNV.esm\textra"})
+        CHECK(!coop::ParseHeldLine(bad, back));
+
+    coop::HeldInSaves list;
+    CHECK(!list.Add({"", 1, "a.esm"}) && !list.Add({"s", 0, "a.esm"}) && !list.Add({"s", 1, ""}));
+    for (uint32_t i = 1; i <= 6; ++i)
+        CHECK(list.Add({"Save " + std::to_string(i), i, "a.esm"}));
+    CHECK(list.count == coop::kHeldInSavesMost);
+    CHECK(list.entries[0].save == "Save 3" && list.entries[3].save == "Save 6");  // the oldest went
+    CHECK(list.DropSave("Save 4") && list.count == 3 && list.entries[1].save == "Save 5");
+    CHECK(!list.DropSave("Save 4"));
+    CHECK(list.Add({"Save 5", 9, "b.esm"}) && list.count == 4);
+    CHECK(list.DropSave("Save 5") && list.count == 2);
+}

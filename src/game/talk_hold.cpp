@@ -8,6 +8,12 @@
 #include "game/game.h"
 #include "log.h"
 
+#include <windows.h>
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
 namespace game
 {
     namespace
@@ -15,6 +21,7 @@ namespace game
         constexpr uint32_t kLookEveryMs = 200;
         constexpr uint32_t kAfterSaveMs = 3000;   // no new hold this long after a save we start
         constexpr uint32_t kSleepWaitMenu = 1012, kPauseMenu = 1013;
+        constexpr uint32_t kAfterLoadEveryMs = 3000;  // a listed save's NPC not loaded yet: looked at this often
 
         bool Restrained(const TESObjectREFR* ref) { return LifeState(ref) == coop::kLifeStateRestrained; }
 
@@ -32,19 +39,18 @@ namespace game
     {
         if (!m_held && !m_toFree && !worldReady)
             return;
+        if (worldReady)
+            FreeAfterLoad(now);
         if (!coop::IsDue(now, m_nextLook))
             return;
         m_nextLook = now + kLookEveryMs;
-
-        if (worldReady)
-            FreeSavedHolds();
 
         coop::TalkHoldFacts f;
         f.off = !on ? "the setting is off" :
             coop.GetRole() != coop::Role::Host || !coop.InGame() ? "co-op stopped" :
             !worldReady ? "no world" : nullptr;
         const coop::TalkLock& talk = coop.Talk();
-        if (!f.off && talk.Busy() && talk.Talker() != coop.MyId())
+        if (!f.off && talk.Busy() && talk.Talker() != coop.MyPlayerId())
             f.partner = talk.Npc();
         if (!f.partner)
             m_leftAlone = 0;
@@ -140,23 +146,26 @@ namespace game
 
     void TalkHold::Saved(const std::string& save)
     {
-        for (SavedHold& s : m_savedHolds)
-            if (s.save == save)
-                s = {};
-        if (!m_held || save.empty())
+        if (save.empty() || m_file.empty())
             return;
-        int slot = 0;
-        while (slot < kSavedHolds && m_savedHolds[slot].ref)
-            ++slot;
-        if (slot == kSavedHolds)  // all used: the oldest goes
+        coop::HeldInSaves list = ReadFile();
+        bool changed = list.DropSave(save);
+        if (m_held)
         {
-            for (int i = 0; i + 1 < kSavedHolds; ++i)
-                m_savedHolds[i] = m_savedHolds[i + 1];
-            slot = kSavedHolds - 1;
+            std::vector<std::string> mods = LoadedMods();
+            uint32_t index = m_held >> 24;
+            if (index < mods.size() && list.Add({save, m_held & 0x00FFFFFF, mods[index]}))
+            {
+                changed = true;
+                LOG_WARN("Dialogue: the game saved \"%s\" while we hold %s (%08X); it stays restrained in that save "
+                    "and is let go when the save loads (NVCoop-held.txt)", save.c_str(), m_heldName.c_str(), m_held);
+            }
+            else
+                LOG_WARN("Dialogue: the game saved \"%s\" while we hold %s (%08X), which belongs to no plugin; it "
+                    "stays restrained in that save", save.c_str(), m_heldName.c_str(), m_held);
         }
-        m_savedHolds[slot] = {save, m_held, false};
-        LOG_WARN("Dialogue: the game saved \"%s\" while we hold %s (%08X); it stays restrained in that save and is "
-            "let go if the save loads in this session", save.c_str(), m_heldName.c_str(), m_held);
+        if (changed)
+            WriteFile(list);
     }
 
     void TalkHold::Loaded(const std::string& save)
@@ -164,30 +173,96 @@ namespace game
         m_held = 0;
         m_toFree = 0;
         m_leftAlone = 0;
-        for (SavedHold& s : m_savedHolds)
-            if (s.ref && s.save == save)
-                s.check = true;
+        for (uint32_t& ref : m_afterLoad)
+            ref = 0;
+        m_loadedSave = save;
+        m_nextAfterLoad = 0;
+        if (save.empty() || m_file.empty())
+            return;
+        coop::HeldInSaves list = ReadFile();
+        if (!list.count)
+            return;
+        std::vector<std::string> mods = LoadedMods();
+        int n = 0;
+        for (int i = 0; i < list.count; ++i)
+        {
+            const coop::HeldInSave& h = list.entries[i];
+            if (h.save != save)
+                continue;
+            uint32_t index = 0;
+            while (index < mods.size() && _stricmp(mods[index].c_str(), h.plugin.c_str()) != 0)
+                ++index;
+            if (index >= mods.size() || index >= 0xFF)
+            {
+                LOG_INFO("Dialogue: \"%s\" holds %06X of %s restrained, but that plugin isn't loaded", save.c_str(),
+                    h.low, h.plugin.c_str());
+                continue;
+            }
+            m_afterLoad[n++] = (index << 24) | h.low;
+        }
     }
 
-    void TalkHold::FreeSavedHolds()
+    void TalkHold::FreeAfterLoad(uint32_t now)
     {
-        for (SavedHold& s : m_savedHolds)
+        if (!coop::IsDue(now, m_nextAfterLoad))
+            return;
+        m_nextAfterLoad = now + kAfterLoadEveryMs;
+        if (!m_nextAfterLoad)
+            m_nextAfterLoad = 1;
+        for (uint32_t& id : m_afterLoad)
         {
-            if (!s.check)
+            if (!id)
                 continue;
-            s.check = false;
-            TESObjectREFR* ref = LookupRef(s.ref);
-            if (!IsActor(ref) || !Restrained(ref))
-                continue;
-            if (Free(ref))
-                LOG_INFO("Dialogue: %s (%08X) let go: \"%s\" was saved while we held it", Name(ref), s.ref,
-                    s.save.c_str());
-            else
+            TESObjectREFR* ref = LookupRef(id);
+            if (!IsActor(ref) || IsDead(ref) || id == m_held)
             {
-                m_toFree = s.ref;
-                LOG_WARN("Dialogue: %s (%08X) from \"%s\" stayed restrained; trying again while it is loaded",
-                    Name(ref), s.ref, s.save.c_str());
+                id = 0;
+                continue;
             }
+            if (!Is3DLoaded(ref))
+                continue;  // looked at again when it is loaded
+            if (Restrained(ref))
+            {
+                if (Free(ref))
+                    LOG_INFO("Dialogue: %s (%08X) let go (held by co-op when the game saved \"%s\")", Name(ref), id,
+                        m_loadedSave.c_str());
+                else
+                    LOG_WARN("Dialogue: %s (%08X) from \"%s\" stayed restrained (held by co-op when the game saved)",
+                        Name(ref), id, m_loadedSave.c_str());
+            }
+            id = 0;
         }
+    }
+
+    coop::HeldInSaves TalkHold::ReadFile() const
+    {
+        coop::HeldInSaves list;
+        FILE* f = nullptr;
+        if (m_file.empty() || fopen_s(&f, m_file.c_str(), "r") != 0 || !f)
+            return list;
+        char line[512];
+        for (int lines = 0; lines < 16 && std::fgets(line, sizeof(line), f); ++lines)  // malformed lines are dropped
+        {
+            coop::HeldInSave h;
+            if (coop::ParseHeldLine(line, h))
+                list.Add(h);
+        }
+        std::fclose(f);
+        return list;
+    }
+
+    void TalkHold::WriteFile(const coop::HeldInSaves& list) const
+    {
+        if (!list.count)
+        {
+            DeleteFileA(m_file.c_str());
+            return;
+        }
+        FILE* f = nullptr;
+        if (fopen_s(&f, m_file.c_str(), "w") != 0 || !f)
+            return LOG_WARN("Dialogue: couldn't write %s", m_file.c_str());
+        for (int i = 0; i < list.count; ++i)
+            std::fprintf(f, "%s\n", coop::FormatHeldLine(list.entries[i]).c_str());
+        std::fclose(f);
     }
 }

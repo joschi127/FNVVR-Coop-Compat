@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
-// read aloud (ChosenLine); MyId (holding a friend's talk partner).
+// read aloud (ChosenLine).
 
 #pragma once
 
@@ -510,7 +510,6 @@ namespace coop
         void SetMyConversation(bool talking, uint32_t npc);
         const TalkLock& Talk() const { return m_talk; }
         bool MayTalk() const { return m_talk.MayTalk(m_myId); }
-        uint8_t MyId() const { return m_myId; }  // FNVVR-Coop-Compat: holding a friend's talk partner
         void SendDialogueLine(const net::DialogueLine& line);
         void ShareSubtitle(net::Subtitle s);
         std::vector<net::Subtitle> TakeSubtitles() { return std::move(m_subtitles); }

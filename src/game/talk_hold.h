@@ -4,6 +4,7 @@
 #pragma once
 
 #include "coop/coop.h"
+#include "coop/talk_hold.h"
 
 #include <cstdint>
 #include <string>
@@ -15,8 +16,8 @@ namespace game
     // while the guest's dialogue is open. One NPC at a time (one player talks at a time). Let go when the talk ends
     // or moves on, the friend leaves, co-op stops, the NPC is unloaded, dies or fights, after 5 minutes, while the
     // pause or sleep/wait menu is open and right before a save we start, and when a save loads or on the main menu.
-    // A save the game makes on its own while we hold (quicksave, autosave) keeps the NPC restrained; if that save
-    // loads in this session, the NPC is let go again.
+    // A save the game makes on its own while we hold (quicksave, autosave) keeps the NPC restrained; such saves are
+    // listed in NVCoop-held.txt (coop::HeldInSaves), and when one loads, also after a restart, the NPC is let go.
     class TalkHold
     {
     public:
@@ -29,22 +30,23 @@ namespace game
         // The game saved (name without .fos) / a save loaded (name without .fos)
         void Saved(const std::string& save);
         void Loaded(const std::string& save);
+        // The file listing saves that hold an NPC restrained (next to the player's NVCoop.ini)
+        void SetFile(const std::string& path) { m_file = path; }
 
     private:
-        void FreeSavedHolds();
+        void FreeAfterLoad(uint32_t now);
+        coop::HeldInSaves ReadFile() const;
+        void WriteFile(const coop::HeldInSaves& list) const;
 
         uint32_t m_held = 0, m_heldAt = 0;  // the NPC we hold (host ref id), 0: none
         std::string m_heldName, m_friendName;
         uint32_t m_leftAlone = 0;   // the friend's partner we don't touch in this conversation
         uint32_t m_toFree = 0;      // an NPC we let go but which stayed restrained (tried again while loaded)
         uint32_t m_pausedUntil = 0, m_nextLook = 0;
-        struct SavedHold
-        {
-            std::string save;     // a save the game made while we held ref
-            uint32_t ref = 0;
-            bool check = false;   // that save just loaded: let ref go once the world is there
-        };
-        static constexpr int kSavedHolds = 4;
-        SavedHold m_savedHolds[kSavedHolds];
+        std::string m_file;
+        // After a listed save loaded: its NPCs (ref ids now), let go once loaded (looked at every few seconds)
+        uint32_t m_afterLoad[coop::kHeldInSavesMost] = {};
+        std::string m_loadedSave;
+        uint32_t m_nextAfterLoad = 0;
     };
 }

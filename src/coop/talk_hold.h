@@ -4,6 +4,9 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <string>
 
 namespace coop
 {
@@ -61,4 +64,80 @@ namespace coop
     {
         return !f.off && f.partner && !f.held && !f.savePoint && f.partner != leftAlone;
     }
+
+    // NPCs a save holds restrained (NVCoop-held.txt next to the player's NVCoop.ini): when the game saves while we
+    // hold an NPC, the save keeps it restrained, so the save's name, the ref's id within its plugin and the plugin's
+    // file name are kept (one line each, tab separated, at most kHeldInSavesMost lines); when that save loads, the
+    // NPC is let go again, also after the game was restarted. A line goes when its save is saved again without a hold,
+    // or as the oldest when a new one doesn't fit.
+    constexpr int kHeldInSavesMost = 4;
+
+    struct HeldInSave
+    {
+        std::string save;
+        uint32_t low = 0;      // the ref id without its plugin's load order index (low 24 bits)
+        std::string plugin;    // the plugin's file name
+    };
+
+    inline std::string FormatHeldLine(const HeldInSave& h)
+    {
+        char id[16];
+        std::snprintf(id, sizeof(id), "%06X", static_cast<unsigned>(h.low & 0x00FFFFFF));
+        return h.save + "\t" + id + "\t" + h.plugin;
+    }
+
+    // false for a malformed line (it is dropped)
+    inline bool ParseHeldLine(std::string line, HeldInSave& out)
+    {
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+            line.pop_back();
+        size_t a = line.find('\t');
+        size_t b = a == std::string::npos ? a : line.find('\t', a + 1);
+        if (a == std::string::npos || b == std::string::npos || a == 0 || b == a + 1 || b + 1 >= line.size() ||
+            line.find('\t', b + 1) != std::string::npos || b - a - 1 > 6)
+            return false;
+        std::string hex = line.substr(a + 1, b - a - 1);
+        char* end = nullptr;
+        unsigned long low = std::strtoul(hex.c_str(), &end, 16);
+        if (!end || *end || !low)
+            return false;
+        out.save = line.substr(0, a);
+        out.low = static_cast<uint32_t>(low);
+        out.plugin = line.substr(b + 1);
+        return true;
+    }
+
+    // The kept lines, at most kHeldInSavesMost, oldest first
+    struct HeldInSaves
+    {
+        HeldInSave entries[kHeldInSavesMost];
+        int count = 0;
+
+        bool Add(const HeldInSave& h)
+        {
+            if (h.save.empty() || h.plugin.empty() || !h.low)
+                return false;
+            if (count == kHeldInSavesMost)  // the oldest goes
+            {
+                for (int i = 0; i + 1 < count; ++i)
+                    entries[i] = entries[i + 1];
+                --count;
+            }
+            entries[count++] = h;
+            return true;
+        }
+        // Drops every line of this save; true if one was dropped
+        bool DropSave(const std::string& save)
+        {
+            int kept = 0;
+            for (int i = 0; i < count; ++i)
+                if (entries[i].save != save)
+                    entries[kept++] = entries[i];
+            bool dropped = kept != count;
+            for (int i = kept; i < count; ++i)
+                entries[i] = {};
+            count = kept;
+            return dropped;
+        }
+    };
 }

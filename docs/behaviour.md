@@ -214,11 +214,16 @@ a time, and only on the host. An NPC that is already restrained (by a quest, for
 |---|---|---|
 | `bHoldTalkPartner` | 1 | Read on the host; 0: the NPC a guest talks with follows its schedule as before |
 
-Known limit: the restrained state is part of the NPC in a save. Saves the game makes on its own while a guest talks
-(quicksave, the game's autosaves) can't be seen coming and keep the NPC restrained (log: "the game saved ... while we
-hold"); when such a save loads in the same game session, the NPC is let go again; after the game was restarted it
-stays restrained until the console command `SetRestrained 0` on it. Test state: built 2026-11-30, not yet tested in
-game (unit tests for the hold and let-go decisions; `fakefriend talk talknpc=<ref>` sends such a conversation).
+The restrained state is part of the NPC in a save. Saves the game makes on its own while a guest talks (quicksave,
+the game's autosaves) can't be seen coming and keep the NPC restrained (log: "the game saved ... while we hold").
+Every such save is listed in `Data\config\NVCoop-held.txt` next to the player's `NVCoop.ini` (one line: the save's
+name, the NPC's id within its plugin and the plugin's file name; at most 4 lines, the oldest goes; malformed lines
+are dropped). When a listed save loads, also after the game was restarted, the NPC is let go as soon as it is loaded
+(looked at every 3 seconds until then or until the next load; log: "let go (held by co-op when the game saved ...)").
+A line goes when its save is saved again without a hold; the file is deleted when it is empty. A line
+whose save was deleted stays until newer ones push it out (harmless). Test state: built 2026-11-30, not yet
+tested in game (unit tests for the hold and let-go decisions and the file's lines; `fakefriend talk talknpc=<ref>`
+sends such a conversation).
 
 ## Weather
 
