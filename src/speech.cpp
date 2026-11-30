@@ -111,16 +111,31 @@ namespace
         return true;
     }
 
-    // FNVVR-Coop-Compat: a short fade out before a line is stopped
+    // FNVVR-Coop-Compat: a short fade out before a line is stopped. The fade is written into the samples a little
+    // ahead of where playing is (what Windows has taken already plays as it was), then the line plays into the
+    // silence and is stopped. Not waveOutSetVolume: on Windows Vista and later it sets the volume of the whole
+    // game's audio, and Windows remembers it.
     void FadeOut(Playing& p, uint32_t fadeMs)
     {
-        constexpr int kSteps = 4;
-        for (int i = 1; fadeMs && i <= kSteps; ++i)
-        {
-            DWORD level = 0xFFFF * static_cast<DWORD>(kSteps - i) / kSteps;
-            waveOutSetVolume(p.out, level | (level << 16));
-            Sleep(fadeMs / kSteps);
-        }
+        constexpr uint32_t kLeadMs = 30;
+        if (!fadeMs)
+            return;
+        MMTIME at = {};
+        at.wType = TIME_SAMPLES;
+        if (waveOutGetPosition(p.out, &at, sizeof(at)) != MMSYSERR_NOERROR)
+            return;
+        size_t frame;
+        if (at.wType == TIME_SAMPLES)
+            frame = at.u.sample;
+        else if (at.wType == TIME_BYTES)
+            frame = at.u.cb / 4;
+        else
+            return;
+        size_t from = frame + static_cast<size_t>(kLeadMs) * kRate / 1000;
+        if (from >= p.samples.size() / 2)
+            return;
+        coop::FadeOutFrom(p.samples, 2, from, static_cast<size_t>(fadeMs) * kRate / 1000);
+        Sleep(kLeadMs + fadeMs);
     }
 
     void Finish(Playing& p)

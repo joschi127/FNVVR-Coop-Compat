@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): chosen dialogue lines read aloud
-// (SpokenChoice, SpeechRateBoost, TrimSilence, CutAt).
+// (SpokenChoice, SpeechRateBoost, TrimSilence, CutAt, FadeOutFrom).
 
 #pragma once
 
@@ -64,6 +64,9 @@ namespace coop
     // A line longer than maxMs (0: no limit) ends at maxMs, faded over the last kSpeechCutFadeMs; true when cut
     constexpr uint32_t kSpeechCutFadeMs = 30;
     bool CutAt(std::vector<int16_t>& mono, uint32_t rate, uint32_t maxMs);
+    // A line stopped while it plays: interleaved samples (channels per frame) from frame `from` on fade linearly
+    // to silence over `fade` frames, and every frame after that is silent
+    void FadeOutFrom(std::vector<int16_t>& samples, size_t channels, size_t from, size_t fade);
 
     class ChatLimiter
     {

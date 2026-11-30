@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): chosen dialogue lines read aloud
-// (SpokenChoice, SpeechRateBoost, TrimSilence, CutAt).
+// (SpokenChoice, SpeechRateBoost, TrimSilence, CutAt, FadeOutFrom).
 
 #include "coop/chat.h"
 
@@ -121,6 +121,19 @@ namespace coop
         for (size_t i = 0; i < fade; ++i)
             mono[most - 1 - i] = static_cast<int16_t>(mono[most - 1 - i] * static_cast<float>(i) / fade);
         return true;
+    }
+
+    void FadeOutFrom(std::vector<int16_t>& samples, size_t channels, size_t from, size_t fade)
+    {
+        if (!channels)
+            return;
+        size_t frames = samples.size() / channels;
+        for (size_t f = from; f < frames; ++f)
+        {
+            float gain = f - from < fade ? static_cast<float>(fade - (f - from)) / static_cast<float>(fade + 1) : 0.f;
+            for (size_t c = 0; c < channels; ++c)
+                samples[f * channels + c] = static_cast<int16_t>(samples[f * channels + c] * gain);
+        }
     }
 
     bool VoiceStyle::Valid() const

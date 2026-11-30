@@ -3001,6 +3001,20 @@ TEST(spoken_lines_lose_the_voices_silence_and_are_cut_at_the_limit)
     CHECK(line[185] > line[199] && line[185] < line[170]);       // fades down to the end
     std::vector<int16_t> shortCut(100, 1000);
     CHECK(coop::CutAt(shortCut, rate, 10) && shortCut.size() == 10 && shortCut[9] == 0);  // fade no longer than the line
+
+    // a line stopped while it plays fades from a frame on (stereo: both sides alike), then is silent
+    std::vector<int16_t> stereo(2 * 20, 900);
+    coop::FadeOutFrom(stereo, 2, 5, 8);
+    CHECK(stereo[0] == 900 && stereo[9] == 900);                      // before the fade: as it was
+    CHECK(stereo[10] == 800 && stereo[11] == 800);                    // first faded frame, both sides
+    CHECK(stereo[2 * 12] < stereo[2 * 6] && stereo[2 * 12] > 0);      // goes down
+    CHECK(stereo[2 * 13] == 0 && stereo[2 * 19 + 1] == 0);            // silent after the fade
+    std::vector<int16_t> past(2 * 4, 900);
+    coop::FadeOutFrom(past, 2, 10, 8);                                // already played: nothing to change
+    CHECK(past[7] == 900);
+    std::vector<int16_t> zero(2 * 4, 900);
+    coop::FadeOutFrom(zero, 2, 1, 0);                                 // no fade: silent from the frame on
+    CHECK(zero[1] == 900 && zero[2] == 0 && zero[7] == 0);
 }
 
 TEST(chat_lines_are_cleaned_and_limited)
