@@ -76,6 +76,7 @@ add_library(NVCoop SHARED
     src/game/hooks.cpp
     src/game/popups.cpp
     src/game/say_hooks.cpp
+    src/game/dialog_click.cpp
     src/game/looks.cpp
     src/game/commands.cpp
     src/game/lockers.cpp

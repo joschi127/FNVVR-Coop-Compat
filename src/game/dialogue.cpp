@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): new lines that reuse the last line's
+// memory; the reply-first hold of other players' conversations; chosen dialogue lines read aloud.
 
 #include "game/dialogue.h"
 
@@ -8,6 +10,7 @@
 #include "game/npcs.h"
 #include "game/progress.h"
 #include "log.h"
+#include "speech.h"
 
 #include <windows.h>
 
@@ -108,6 +111,8 @@ namespace game
             g_dialogue = this;
             LOG_INFO("Dialogue: hooked dialogue lines' scripts");
         }
+        if (InstallDialogClickHook())  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+            LOG_INFO("Dialogue: hooked conversation clicks (chosen lines can be read aloud first)");
         if (InstallSayHooks())
             LOG_INFO("Dialogue: other players' conversations can be heard (hooked the game's line picking)");
         else
@@ -247,8 +252,13 @@ namespace game
     void Dialogue::Update(uint32_t now)
     {
         m_thread = GetCurrentThreadId();
+        WatchDialogMenu(now);  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
         if (!m_coop || !m_coop->InGame())
         {
+            HoldDialogClicks(false);
+            if (m_own.active)
+                GiveOwnClick("co-op isn't on", now);
+            m_replyChosen = false;
             m_openSince = 0;
             m_reportedTalking = false;
             m_reportedNpc = 0;
@@ -339,6 +349,7 @@ namespace game
         if (host)
             for (const coop::Coop::DialogueLineFrom& l : m_coop->TakeDialogueLines())
                 RunForFriend(l.playerId, l.line);
+        UpdateOwnChoice(open && talking && !m_closed && m_ours && m_coop->MayTalk(), partner, now);
         Subtitles(open && talking && m_coop->MayTalk(), partner, now);
 
         if (coop::IsDue(now, m_nextLog))
@@ -371,7 +382,12 @@ namespace game
             {
                 if (m_replyInfo && (spoken.info != m_replyInfo || spoken.response <= m_replyResponse))
                 {
-                    std::string said = PlayerReplyText(spoken.topic, spoken.info);
+                    // FNVVR-Coop-Compat: a reply sent at the click (chosen dialogue lines read aloud) isn't sent again
+                    bool chosen = m_replyChosen && now - m_replyChosenAt < 60000;
+                    m_replyChosen = false;
+                    std::string said = chosen ? std::string() : PlayerReplyText(spoken.topic, spoken.info);
+                    if (chosen)
+                        LOG_DEBUG("Dialogue: our reply (line %08X) was sent at the click; not again", spoken.info);
                     if (!said.empty())
                     {
                         net::Subtitle r;
@@ -489,6 +505,100 @@ namespace game
             m_talkLog.Clear();
         m_talkLog.Configure(static_cast<size_t>(log.lines), static_cast<uint32_t>(log.seconds) * 1000);
         ShowTalk(m_talkLog.Update(now));
+    }
+
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud. Our click is held; the line goes to the others at once and
+    // is read aloud here lead ms after the click (the others read it lead ms after it arrives), and the game gets
+    // the click when it has been said (plus gap ms), so the answer starts right after it on every PC
+    void Dialogue::UpdateOwnChoice(bool talking, TESObjectREFR* partner, uint32_t now)
+    {
+        const SpeechSettings& set = m_speechSettings;
+        HoldDialogClicks(talking && m_speech && set.mine && !m_own.active && !InCombat(Player()));
+        HeldDialogClick click;
+        if (TakeHeldDialogClick(click))
+        {
+            m_own = {};
+            m_own.active = true;
+            m_own.clickAt = click.at;
+            m_own.speech = m_speech ? m_speech->Prepare(click.text, set.style, static_cast<uint32_t>(set.maxMs)) : 0;
+            net::ChosenLine line;
+            line.speaker = HostRef(partner);
+            line.topic = click.topic;
+            line.info = click.info;
+            line.text = click.text;
+            line.style = set.style;
+            m_coop->SendChosenLine(line);
+            m_replyChosen = true;
+            m_replyChosenAt = now;
+            LOG_INFO("Dialogue speech: ChosenLine sent at %u ms (line %08X, speaker %08X)", GetTickCount(), click.info,
+                line.speaker);
+            if (!m_own.speech)
+                return GiveOwnClick("without speech (Windows' speech isn't there)", now);
+        }
+        if (!m_own.active)
+            return;
+        if (!DialogClickHeld())
+        {
+            if (m_speech)
+                m_speech->Stop(m_own.speech, 30);
+            m_own = {};
+            m_replyChosen = false;
+            return;
+        }
+        if (!talking || InCombat(Player()))
+        {
+            DropDialogClick(!talking ? "the conversation ended" : "combat started");
+            if (m_speech)
+                m_speech->Stop(m_own.speech, 30);
+            m_own = {};
+            m_replyChosen = false;
+            return;
+        }
+        Speech::Status st = m_speech->Query(m_own.speech);
+        uint32_t waited = now - m_own.clickAt;
+        if (!m_own.playAsked)
+        {
+            if (st.ready)
+            {
+                uint32_t at = m_own.clickAt + static_cast<uint32_t>(set.leadMs);
+                m_speech->PlayAt(m_own.speech, at, false, set.volume / 100.0f, 0, m_coop->MyPlayerId());
+                m_own.playAsked = true;
+                LOG_INFO("Dialogue speech: our line rendered at %u ms: %u ms long%s%s; to start at %u ms",
+                    GetTickCount(), st.lengthMs, st.rateBoost ? ", said faster" : "", st.cut ? ", cut" : "",
+                    static_cast<int32_t>(at - now) > 0 ? at : now);
+            }
+            else if (st.failed || !st.known || waited >= static_cast<uint32_t>(set.renderWaitMs))
+                return GiveOwnClick(st.failed || !st.known ? "without speech (it couldn't be rendered)" :
+                    "without speech (rendering took too long)", now);
+            return;
+        }
+        if (st.started && !m_own.reissueAt)
+        {
+            m_own.reissueAt = st.startedAt + st.lengthMs + static_cast<uint32_t>(set.gapMs);
+            LOG_INFO("Dialogue speech: our speech started at %u ms (%u ms after the click), %u ms long; the game gets "
+                "the click at %u ms", st.startedAt, st.startedAt - m_own.clickAt, st.lengthMs, m_own.reissueAt);
+        }
+        if (!st.known || (st.finished && !st.started))
+            return GiveOwnClick("at once (our speech was dropped)", now);
+        if (!st.started && waited > static_cast<uint32_t>(set.leadMs + set.renderWaitMs) + 1000)
+            return GiveOwnClick("at once (our speech didn't start)", now);
+        if (m_own.reissueAt && static_cast<int32_t>(now - m_own.reissueAt) >= 0)
+            GiveOwnClick("after our speech", now);
+    }
+
+    void Dialogue::GiveOwnClick(const char* how, uint32_t now)
+    {
+        if (m_speech && m_own.speech)
+        {
+            Speech::Status st = m_speech->Query(m_own.speech);
+            bool saidAll = st.started && m_own.reissueAt && static_cast<int32_t>(now - m_own.reissueAt) >= 0;
+            if (st.known && !st.finished && !saidAll)
+                m_speech->Stop(m_own.speech, 30);
+        }
+        LOG_INFO("Dialogue speech: the game gets our click %s", how);
+        if (ReissueDialogClick())
+            m_replyChosen = false;
+        m_own = {};
     }
 
     void Dialogue::ShowTalk(const std::vector<coop::TalkLog::Shown>& lines)

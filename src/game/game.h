@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput;
+// HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud).
 
 #pragma once
 
@@ -410,6 +411,23 @@ namespace game
     Spoken SpokenNow();
     bool IsTalking(const TESObjectREFR* actor);
     bool InstallSayHooks();
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud (dialog_click.cpp). While allowed (HoldDialogClicks, each
+    // frame), a click on a line in the conversation list is held: the game gets it at ReissueDialogClick (nullptr:
+    // given; otherwise why it was dropped), after checking the conversation and the line are still the same
+    struct HeldDialogClick
+    {
+        uint32_t topic = 0, info = 0;
+        std::string text;
+        TESObjectREFR* partner = nullptr;
+        uint32_t at = 0;  // GetTickCount at the click
+    };
+    bool InstallDialogClickHook();
+    void HoldDialogClicks(bool hold);
+    void WatchDialogMenu(uint32_t now);
+    bool TakeHeldDialogClick(HeldDialogClick& out);
+    bool DialogClickHeld();
+    const char* ReissueDialogClick();
+    void DropDialogClick(const char* why);
     int KeepVatsAtFullSpeed();
     void KeepVatsFeel();
     bool PlayVatsInOwnView();

@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync, bWeatherSync,
-// iAutosaveMinutes and iAutosaveSlots settings.
+// iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud).
 
 #pragma once
 
@@ -50,6 +50,16 @@ struct Config
     bool talkLogHudColor = true;
     int talkLogRed = 255, talkLogGreen = 255, talkLogBlue = 255;
     int talkLogReplyLead = 1000;  // FNVVR-Coop-Compat: ms the chosen answer shows before the reply follows
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md): my chosen lines (and my game waits
+    // for them), other players' chosen lines (within iTalkLogRange), their volume, the head start for rendering,
+    // the pause before the answer, the longest line and how long to wait for rendering at most
+    bool dialogueSpeech = true;
+    bool dialogueSpeechOthers = true;
+    int dialogueSpeechVolume = 80;
+    int dialogueSpeechLeadMs = 300;
+    int dialogueSpeechGapMs = 250;
+    int dialogueSpeechMaxMs = 8000;
+    int dialogueSpeechRenderWaitMs = 1500;
     bool coopBalanced = false;
     bool friendlyFire = false;
     bool farAreas = true;

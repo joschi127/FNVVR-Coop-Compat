@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): "The last IP address" comes first when joining,
-// hosting by IP first when hosting; arm sync; weather sync; timed autosave.
+// hosting by IP first when hosting; arm sync; weather sync; timed autosave; chosen dialogue lines read aloud.
 
 #include "nvse/PluginAPI.h"
 
@@ -2432,6 +2432,18 @@ namespace
         talkLog.blue = static_cast<uint8_t>(g_config.talkLogBlue);
         talkLog.replyLeadMs = g_config.talkLogReplyLead;
         g_dialogue.SetTalkLog(talkLog);
+        game::Dialogue::SpeechSettings speech;  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+        speech.mine = g_config.dialogueSpeech;
+        speech.others = g_config.dialogueSpeechOthers;
+        speech.volume = g_config.dialogueSpeechVolume;
+        speech.leadMs = g_config.dialogueSpeechLeadMs;
+        speech.gapMs = g_config.dialogueSpeechGapMs;
+        speech.maxMs = g_config.dialogueSpeechMaxMs;
+        speech.renderWaitMs = g_config.dialogueSpeechRenderWaitMs;
+        speech.style = coop::VoiceStyle{static_cast<uint8_t>(g_config.voice), static_cast<uint8_t>(g_config.voiceVariant),
+            static_cast<int8_t>(g_config.voicePitch), static_cast<int8_t>(g_config.voiceSpeed),
+            static_cast<uint8_t>(g_config.voiceEffect)};
+        g_dialogue.SetSpeech(&g_speech, speech);
         g_dialogue.SetLeaving(g_hasTravel);
         g_dialogue.Update(now);
         g_terminals.Update(now);
@@ -2570,6 +2582,7 @@ namespace
             if (g_config.mode != Config::Mode::Off && !game::AddCoopToMainMenu(&HostClicked, &JoinClicked))
                 LOG_WARN("Main menu: couldn't add Host Co-op and Join Co-op (another plugin changed it?)");
             g_dialogue.Install(g_coop, g_npcs, g_progress);
+            g_dialogue.SetCharacterOf([](uint8_t player) { return g_standIns.Character(player); });  // FNVVR-Coop-Compat
             g_terminals.Install(g_coop, g_progress);
             g_coop.SetArmSync(g_config.armSync);  // FNVVR-Coop-Compat
             if (g_config.armSync)

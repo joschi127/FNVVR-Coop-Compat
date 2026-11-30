@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync, bWeatherSync,
-// iAutosaveMinutes and iAutosaveSlots settings.
+// iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud).
 
 #include "config.h"
 #include "log.h"
@@ -106,6 +106,13 @@ void Config::LoadPlayer(const std::string& path)
         Write(path, "iTalkLogGreen", talkLogGreen);
         Write(path, "iTalkLogBlue", talkLogBlue);
         Write(path, "iTalkLogReplyLead", talkLogReplyLead);
+        Write(path, "bDialogueSpeech", dialogueSpeech);                          // FNVVR-Coop-Compat
+        Write(path, "bDialogueSpeechOthers", dialogueSpeechOthers);              // FNVVR-Coop-Compat
+        Write(path, "iDialogueSpeechVolume", dialogueSpeechVolume);              // FNVVR-Coop-Compat
+        Write(path, "iDialogueSpeechLeadMs", dialogueSpeechLeadMs);              // FNVVR-Coop-Compat
+        Write(path, "iDialogueSpeechGapMs", dialogueSpeechGapMs);                // FNVVR-Coop-Compat
+        Write(path, "iDialogueSpeechMaxMs", dialogueSpeechMaxMs);                // FNVVR-Coop-Compat
+        Write(path, "iDialogueSpeechRenderWaitMs", dialogueSpeechRenderWaitMs);  // FNVVR-Coop-Compat
         Write(path, "bShowAddress", showAddress);
         Write(path, "bFarAreas", farAreas);
         WriteSwitches(path);
@@ -166,6 +173,14 @@ void Config::LoadPlayer(const std::string& path)
     talkLogGreen = number("iTalkLogGreen", talkLogGreen, 0, 255);
     talkLogBlue = number("iTalkLogBlue", talkLogBlue, 0, 255);
     talkLogReplyLead = number("iTalkLogReplyLead", talkLogReplyLead, 0, 3000);
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+    dialogueSpeech = flag("bDialogueSpeech", dialogueSpeech);
+    dialogueSpeechOthers = flag("bDialogueSpeechOthers", dialogueSpeechOthers);
+    dialogueSpeechVolume = number("iDialogueSpeechVolume", dialogueSpeechVolume, 0, 100);
+    dialogueSpeechLeadMs = number("iDialogueSpeechLeadMs", dialogueSpeechLeadMs, 0, 2000);
+    dialogueSpeechGapMs = number("iDialogueSpeechGapMs", dialogueSpeechGapMs, 0, 2000);
+    dialogueSpeechMaxMs = number("iDialogueSpeechMaxMs", dialogueSpeechMaxMs, 2000, 30000);
+    dialogueSpeechRenderWaitMs = number("iDialogueSpeechRenderWaitMs", dialogueSpeechRenderWaitMs, 200, 5000);
     showAddress = flag("bShowAddress", showAddress);
     coopBalanced = flag("bCoopBalanced", coopBalanced);
     friendlyFire = flag("bFriendlyFire", friendlyFire);

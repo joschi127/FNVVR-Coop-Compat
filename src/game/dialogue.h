@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the reply-first hold of other players'
+// conversations; chosen dialogue lines read aloud (SpeechSettings).
 
 #pragma once
 
@@ -11,6 +13,7 @@
 #include <string>
 
 class TESObjectREFR;
+class Speech;
 
 namespace game
 {
@@ -36,6 +39,19 @@ namespace game
             int replyLeadMs = 1000;  // FNVVR-Coop-Compat: the reply that follows a chosen answer waits this long
         };
         void SetTalkLog(const TalkLogSettings& settings) { m_talkLogSettings = settings; }
+        // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md)
+        struct SpeechSettings
+        {
+            bool mine = true, others = true;
+            int volume = 80, leadMs = 300, gapMs = 250, maxMs = 8000, renderWaitMs = 1500;
+            coop::VoiceStyle style;
+        };
+        void SetSpeech(Speech* speech, const SpeechSettings& settings)
+        {
+            m_speech = speech;
+            m_speechSettings = settings;
+        }
+        void SetCharacterOf(TESObjectREFR* (*characterOf)(uint8_t player)) { m_characterOf = characterOf; }
         bool LastFriendLine(uint8_t& player, uint32_t& at) const
         {
             player = m_lastFriendLine;
@@ -90,5 +106,20 @@ namespace game
         std::string m_heardText;
         uint32_t m_linesSent = 0, m_linesRun = 0, m_linesSkipped = 0, m_closedCount = 0, m_nextLog = 0;
         uint32_t m_subtitlesSent = 0, m_subtitlesShown = 0, m_subtitlesFar = 0, m_linesSaid = 0, m_stops = 0;
+        // FNVVR-Coop-Compat: chosen dialogue lines read aloud. Ours: the held click, its line's speech and when the
+        // game gets the click; our reply then isn't sent again
+        Speech* m_speech = nullptr;
+        SpeechSettings m_speechSettings;
+        TESObjectREFR* (*m_characterOf)(uint8_t player) = nullptr;
+        struct OwnChoice
+        {
+            bool active = false, playAsked = false;
+            uint32_t clickAt = 0, speech = 0, reissueAt = 0;
+        };
+        OwnChoice m_own;
+        bool m_replyChosen = false;
+        uint32_t m_replyChosenAt = 0;
+        void UpdateOwnChoice(bool talking, TESObjectREFR* partner, uint32_t now);
+        void GiveOwnClick(const char* how, uint32_t now);
     };
 }
