@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync) and the
-// WeatherState message (weather sync).
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync), the
+// WeatherState message (weather sync) and the ChosenLine message (chosen dialogue lines read aloud).
 
 #include "net/protocol.h"
 
@@ -1499,6 +1499,37 @@ namespace net
     {
         return r.U32(m.space) && r.U32(m.weather) && m.weather != 0 && r.U32(m.from) && r.F32(m.percent) &&
             m.percent >= 0 && m.percent <= 1 && r.AtEnd();
+    }
+
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+    Bytes Encode(const ChosenLine& m)
+    {
+        Writer w(MsgType::ChosenLine);
+        w.U8(m.player);
+        w.U32(m.speaker);
+        w.U32(m.topic);
+        w.U32(m.info);
+        w.String(m.text, kMaxChosenLineText);
+        w.U8(m.style.voice);
+        w.U8(m.style.variant);
+        w.U8(static_cast<uint8_t>(m.style.pitch));
+        w.U8(static_cast<uint8_t>(m.style.speed));
+        w.U8(m.style.effect);
+        return w.Take();
+    }
+
+    bool Decode(Reader& r, ChosenLine& m)
+    {
+        uint8_t pitch = 0, speed = 0;
+        auto line = [](uint32_t id) { return IsSharedRef(id) && !IsMadeWhilePlaying(id); };
+        if (!(r.U8(m.player) && r.U32(m.speaker) && (m.speaker == 0 || IsSharedRef(m.speaker)) && r.U32(m.topic) &&
+                r.U32(m.info) && ((m.topic == 0 && m.info == 0) || (line(m.topic) && line(m.info))) &&
+                r.String(m.text, kMaxChosenLineText) && !m.text.empty() && r.U8(m.style.voice) &&
+                r.U8(m.style.variant) && r.U8(pitch) && r.U8(speed) && r.U8(m.style.effect) && r.AtEnd()))
+            return false;
+        m.style.pitch = static_cast<int8_t>(pitch);
+        m.style.speed = static_cast<int8_t>(speed);
+        return m.style.Valid();
     }
 
     Bytes Encode(const SaveOrder& m)

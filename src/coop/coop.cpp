@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
+// read aloud (ChosenLine).
 
 #include "coop/coop.h"
 
@@ -627,6 +628,18 @@ namespace coop
             return;
         }
 
+        if (type == MsgType::ChosenLine)  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+        {
+            net::ChosenLine m;
+            if (!player.joined || !Decode(r, m) || !m_talk.Busy() || m_talk.Talker() != player.id)
+                return;
+            m.player = player.id;
+            SendToJoined(Encode(m), true, peer);
+            if (m_chosenLines.size() < kMaxChosenLinesWaiting)
+                m_chosenLines.push_back({m, GetTickCount()});
+            return;
+        }
+
         if (type == MsgType::DialogueLine)
         {
             DialogueLine m;
@@ -1176,6 +1189,12 @@ namespace coop
             Subtitle m;
             if (Decode(r, m) && m.playerId != m_myId && m_subtitles.size() < kMaxQueuedItemChanges)
                 m_subtitles.push_back(std::move(m));
+        }
+        else if (type == MsgType::ChosenLine)  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+        {
+            net::ChosenLine m;
+            if (Decode(r, m) && m.player != m_myId && m_chosenLines.size() < kMaxChosenLinesWaiting)
+                m_chosenLines.push_back({m, GetTickCount()});
         }
         else if (type == MsgType::WaitVote)
         {
@@ -3552,6 +3571,27 @@ namespace coop
     {
         if (m_role == Role::Friend && InGame())
             m_net->Send(1, Encode(line), true);
+    }
+
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+    void Coop::SendChosenLine(net::ChosenLine m)
+    {
+        if (!InGame() || m.text.empty())
+            return;
+        m.player = m_myId;
+        for (char& c : m.text)
+            if (static_cast<unsigned char>(c) < 32 || c == 0x7F)
+                c = ' ';
+        if (m.text.size() > net::kMaxChosenLineText)
+            m.text.resize(net::kMaxChosenLineText);
+        if (!m.style.Valid())
+            m.style = VoiceStyle{};
+        if (!IsSharedRef(m.speaker))
+            m.speaker = 0;
+        if (m_role == Role::Host)
+            SendToJoined(Encode(m), true);
+        else
+            m_net->Send(1, Encode(m), true);
     }
 
     void Coop::ShareSubtitle(Subtitle m)

@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync) and the
-// WeatherState message (weather sync).
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync), the
+// WeatherState message (weather sync) and the ChosenLine message (chosen dialogue lines read aloud; protocol 79).
 
 #pragma once
 
@@ -16,7 +16,7 @@
 
 namespace net
 {
-    constexpr uint32_t kProtocolVersion = 78;
+    constexpr uint32_t kProtocolVersion = 79;  // FNVVR-Coop-Compat: 79, ChosenLine (dialogue timing differs)
     constexpr size_t kMaxNameLength = 32;
     constexpr size_t kMaxReasonLength = 200;
     constexpr size_t kMaxMessageSize = 64 * 1024;
@@ -102,6 +102,7 @@ namespace net
         QuestCommand = 79,
         PlayerArms = 80, // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md)
         WeatherState = 81, // FNVVR-Coop-Compat: weather sync (docs/behaviour.md)
+        ChosenLine = 82, // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md)
         MineChange = 63,
         ModsMatch = 48,
     };
@@ -767,6 +768,21 @@ namespace net
     };
     Bytes Encode(const WeatherState& m);
     bool Decode(Reader& r, WeatherState& m);
+    // FNVVR-Coop-Compat: the dialogue line a player clicked, sent at the click (before the game answers), so the
+    // others read it aloud with that player's voice; speaker is the host's reference of the one they talk to
+    // (0: unknown), topic and info the line's (both 0: unknown)
+    constexpr size_t kMaxChosenLineText = 300;
+    struct ChosenLine
+    {
+        uint8_t player = 0;
+        uint32_t speaker = 0;
+        uint32_t topic = 0;
+        uint32_t info = 0;
+        std::string text;
+        coop::VoiceStyle style;
+    };
+    Bytes Encode(const ChosenLine& m);
+    bool Decode(Reader& r, ChosenLine& m);
     constexpr size_t kMaxSaveOrderName = 100;
     struct SaveOrder { bool load = false; std::string name; };
     struct ModsMatch { std::string hostName; std::string save; };

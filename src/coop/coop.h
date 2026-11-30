@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
+// read aloud (ChosenLine).
 
 #pragma once
 
@@ -317,6 +318,10 @@ namespace coop
         TalkLock m_talk;
         std::vector<DialogueLineFrom> m_dialogueLines;
         std::vector<net::Subtitle> m_subtitles;
+        // FNVVR-Coop-Compat: chosen dialogue lines read aloud; at: GetTickCount when it arrived
+        struct ChosenLineHeard { net::ChosenLine line; uint32_t at = 0; };
+        static constexpr size_t kMaxChosenLinesWaiting = 8;
+        std::vector<ChosenLineHeard> m_chosenLines;
         LoadGate m_loads;
         bool m_frozen = false;
         uint8_t m_frozenFor = 0;
@@ -508,6 +513,10 @@ namespace coop
         void SendDialogueLine(const net::DialogueLine& line);
         void ShareSubtitle(net::Subtitle s);
         std::vector<net::Subtitle> TakeSubtitles() { return std::move(m_subtitles); }
+        // FNVVR-Coop-Compat: chosen dialogue lines read aloud (sent at the click; the host passes them on)
+        using ChosenLineHeard = SessionState::ChosenLineHeard;
+        void SendChosenLine(net::ChosenLine m);
+        std::vector<ChosenLineHeard> TakeChosenLines() { return std::move(m_chosenLines); }
         std::vector<DialogueLineFrom> TakeDialogueLines() { return std::move(m_dialogueLines); }
         void AskToWait(uint8_t hours, bool sleep);
         void AnswerWait(bool yes);

@@ -6666,6 +6666,88 @@ TEST(weather_state_round_trip_and_rejects)
     CHECK(r.Type(t) && !Decode(r, out));
 }
 
+// FNVVR-Coop-Compat: chosen dialogue lines read aloud
+TEST(chosen_line_round_trip_rejects_and_relay)
+{
+    auto trip = [](const ChosenLine& in, ChosenLine& out) {
+        Bytes b = Encode(in);
+        Reader r(b);
+        MsgType t;
+        return r.Type(t) && t == MsgType::ChosenLine && Decode(r, out);
+    };
+    ChosenLine in;
+    in.player = 2;
+    in.speaker = 0x104E85;
+    in.topic = 0x10F1A0;
+    in.info = 0x10F1A2;
+    in.text = "What happened here?";
+    in.style = coop::VoiceStyle{1, 2, -3, 4, 1};
+    ChosenLine out;
+    CHECK(trip(in, out) && out.player == 2 && out.speaker == 0x104E85 && out.topic == 0x10F1A0 &&
+        out.info == 0x10F1A2 && out.text == in.text && out.style.voice == 1 && out.style.variant == 2 &&
+        out.style.pitch == -3 && out.style.speed == 4 && out.style.effect == 1);
+    ChosenLine unknown = in;
+    unknown.speaker = unknown.topic = unknown.info = 0;
+    CHECK(trip(unknown, out) && out.speaker == 0 && out.info == 0);
+    ChosenLine bad = in;
+    bad.text.clear();
+    CHECK(!trip(bad, out));
+    bad = in;
+    bad.info = 0;
+    CHECK(!trip(bad, out));  // a line without its topic and info both
+    bad = in;
+    bad.speaker = 0x14;
+    CHECK(!trip(bad, out));
+    bad = in;
+    bad.style.pitch = 30;
+    CHECK(!trip(bad, out));
+    bad = in;
+    bad.text = std::string(kMaxChosenLineText + 40, 'a');
+    CHECK(trip(bad, out) && out.text.size() == kMaxChosenLineText);
+    Bytes b = Encode(in);
+    b.push_back(0);
+    Reader r(b);
+    MsgType t;
+    CHECK(r.Type(t) && !Decode(r, out));
+
+    coop::Coop host, a, c;
+    CHECK(host.Host(kTestPort, "Host"));
+    CHECK(a.Join("127.0.0.1", kTestPort, "A"));
+    CHECK(c.Join("127.0.0.1", kTestPort, "C"));
+    CHECK(RunUntil({&host, &a, &c}, [&] {
+        return a.GetFriendState() == coop::FriendState::Joined && c.GetFriendState() == coop::FriendState::Joined;
+    }));
+    c.SendChosenLine(in);  // not talking: not passed on
+    a.SetMyConversation(true, 0x104E85);
+    CHECK(RunUntil({&host, &a, &c}, [&] { return host.Talk().Busy(); }));
+    a.SendChosenLine(in);
+    std::vector<coop::Coop::ChosenLineHeard> atHost, atC, atA;
+    CHECK(RunUntil({&host, &a, &c}, [&] {
+        for (auto& x : host.TakeChosenLines()) atHost.push_back(x);
+        for (auto& x : c.TakeChosenLines()) atC.push_back(x);
+        for (auto& x : a.TakeChosenLines()) atA.push_back(x);
+        return !atHost.empty() && !atC.empty();
+    }));
+    CHECK(atHost.size() == 1 && atHost[0].line.player == a.MyPlayerId() && atHost[0].line.text == in.text &&
+        atHost[0].at != 0);
+    CHECK(atC.size() == 1 && atC[0].line.player == a.MyPlayerId() && atC[0].line.info == 0x10F1A2 &&
+        atC[0].line.style.voice == 1);
+    CHECK(atA.empty());
+    a.SetMyConversation(false, 0);
+    host.SetMyConversation(true, 0x104C0F);
+    ChosenLine own = in;
+    own.speaker = 0x104C0F;
+    host.SendChosenLine(own);
+    CHECK(RunUntil({&host, &a, &c}, [&] {
+        for (auto& x : a.TakeChosenLines()) atA.push_back(x);
+        return !atA.empty();
+    }));
+    CHECK(atA.size() == 1 && atA[0].line.player == 0 && atA[0].line.speaker == 0x104C0F);
+    a.Stop();
+    c.Stop();
+    host.Stop();
+}
+
 TEST(player_arms_reject_unknown_parts_and_trailing_bytes)
 {
     PlayerArms in;
