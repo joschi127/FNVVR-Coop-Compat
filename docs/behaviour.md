@@ -157,12 +157,14 @@ How it works:
 - A line longer than `iDialogueSpeechMaxMs` is said faster (up to three steps of the voice's rate) and, if still too
   long, cut there with a short fade. Silence the voice adds before and after a line is cut off.
 - On the other PCs, a line that is rendered late skips what would already have been said, so it stays in step; if
-  the NPC's answer arrives while it is still playing, it fades out quickly (30 ms).
+  the NPC's answer arrives while it is still playing, it fades out quickly (30 ms; the fade is written into the
+  line's own sound, the volume of the game is not touched).
 - The chosen line shows in the talk log (`> JOSH: ...`) on the other PCs when it arrives. The reply is not sent again
   when the answer starts, and the other PCs do not hold the answer back for `iTalkLogReplyLead`: the answer arrives
-  when it starts on the chooser's PC.
-- Without Windows' speech (or when rendering takes longer than `iDialogueSpeechRenderWaitMs`), the game gets the
-  click at once, as before. With `bDialogueSpeech = 0` nothing is held and no `ChosenLine` is sent; the other players
+  when it starts on the chooser's PC. A reply is left out on the other PCs only when its text is the chosen line, so
+  when the chooser's click was dropped, their next reply shows as usual.
+- Without Windows' speech (or when rendering takes longer than `iDialogueSpeechRenderWaitMs`, or the line can't be
+  played), the game gets the click at once, as before. With `bDialogueSpeech = 0` nothing is held and no `ChosenLine` is sent; the other players
   then see the answer first in the talk log as before (`iTalkLogReplyLead`). It works the same for the host and the
   guests. Other players' lines are read aloud only within `iTalkLogRange` of the NPC or of that player's character,
   at a volume and side by where that character stands (as chat lines).
