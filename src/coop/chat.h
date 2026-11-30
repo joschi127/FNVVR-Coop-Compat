@@ -55,6 +55,8 @@ namespace coop
     // kMaxSpokenChoice characters
     constexpr size_t kMaxSpokenChoice = 300;
     std::string SpokenChoice(std::string_view prompt);
+    // A player's reply (the line's prompt as the game has it) is the chosen line they sent before (SpokenChoice)
+    bool IsChosenReply(std::string_view chosen, std::string_view reply);
     // How many steps faster (0 to kMaxSpeechRateBoost) a line of lengthMs should be said to last about maxMs
     constexpr int kMaxSpeechRateBoost = 3;
     int SpeechRateBoost(uint32_t lengthMs, uint32_t maxMs);

@@ -2972,6 +2972,11 @@ TEST(chosen_dialogue_lines_are_spoken_without_marks)
     CHECK(coop::SpeechRateBoost(8800, 8000) == 1);
     CHECK(coop::SpeechRateBoost(10500, 8000) == 3);
     CHECK(coop::SpeechRateBoost(60000, 8000) == coop::kMaxSpeechRateBoost);
+    // the reply that was the chosen line is known by its text with the marks left out; another reply is not
+    CHECK(coop::IsChosenReply("You should let me go.", "[Speech 50/50] You should let me go."));
+    CHECK(coop::IsChosenReply("Fine.", "Fine."));
+    CHECK(!coop::IsChosenReply("Fine.", "Goodbye."));
+    CHECK(!coop::IsChosenReply("", "") && !coop::IsChosenReply("", "[only a mark]"));
 }
 
 // FNVVR-Coop-Compat: chosen dialogue lines read aloud

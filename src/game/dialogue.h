@@ -132,6 +132,7 @@ namespace game
         TheirChoice m_theirs;
         uint8_t m_chosenFrom = 0;
         uint32_t m_chosenFromAt = 0;
+        std::string m_chosenText;  // as sent (SpokenChoice): only that reply is skipped
         bool m_awaitAnswer = false;
         void GiveOwnClick(const char* how, uint32_t now);
     };

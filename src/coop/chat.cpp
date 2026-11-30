@@ -83,6 +83,11 @@ namespace coop
         return out;
     }
 
+    bool IsChosenReply(std::string_view chosen, std::string_view reply)
+    {
+        return !chosen.empty() && SpokenChoice(reply) == chosen;
+    }
+
     int SpeechRateBoost(uint32_t lengthMs, uint32_t maxMs)
     {
         // Windows' voices speak about 12 % faster for each step of their rate (10 steps: about three times)

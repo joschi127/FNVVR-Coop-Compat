@@ -263,6 +263,7 @@ namespace game
                 m_speech->Stop(m_theirs.speech, 30);
             m_theirs = {};
             m_chosenFromAt = 0;
+            m_chosenText.clear();
             m_awaitAnswer = false;
             m_openSince = 0;
             m_reportedTalking = false;
@@ -471,6 +472,7 @@ namespace game
             bool nearby = nearRef(npc, range) || nearRef(character, range);
             m_chosenFrom = c.player;
             m_chosenFromAt = now ? now : 1;
+            m_chosenText = c.text;
             m_awaitAnswer = true;
             if (log.on && nearby)
                 m_talkLog.Add(coop::TalkLine(name, c.text, true), now);
@@ -545,9 +547,12 @@ namespace game
                 LOG_INFO("Dialogue speech: the answer in %s's conversation arrived at %u ms%s",
                     m_coop->NameOf(s.playerId).c_str(), now, playing ? "; their line still played: faded out" : "");
             }
-            if (s.reply && m_chosenFromAt && s.playerId == m_chosenFrom && now - m_chosenFromAt < 60000)
+            // only the reply that is the chosen line: when its click was dropped, the next reply is another one
+            if (s.reply && m_chosenFromAt && s.playerId == m_chosenFrom && now - m_chosenFromAt < 60000 &&
+                coop::IsChosenReply(m_chosenText, s.text))
             {
                 m_chosenFromAt = 0;  // shown when it was chosen; the answer isn't held
+                m_chosenText.clear();
                 continue;
             }
             if (s.reply)
