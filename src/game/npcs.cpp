@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the
-// host is no longer steered into the seat (it stood on the chair); it is asked to sit in the same furniture.
+// host is no longer steered into the seat (it stood on the chair); it is asked to sit in the same furniture and held
+// standing where it was while it doesn't sit there.
 
 #include "game/npcs.h"
 
@@ -658,7 +659,8 @@ namespace game
                 continue;
             // FNVVR-Coop-Compat: near the place of the host's sitting NPC ours sits too (coop/seat_follow.h)
             float offSeat = std::hypot(current.x - pose.x, current.y - pose.y);
-            bool hostSitsHere = npc.sitting && offSeat <= coop::kSeatReach;
+            if (!npc.sitting)
+                e.haveStandSpot = false;
             if (coop::IsDue(now, e.nextSitCheck))
             {
                 e.nextSitCheck = now + kSitCheckEveryMs;
@@ -666,6 +668,8 @@ namespace game
                 int sitting;
                 Stance(actor, flags, sitting);
                 e.sitting = sitting;
+                // sitting in another chair than the host's NPC doesn't count: stood up like one that sits here only
+                bool hostSitsHere = npc.sitting && coop::InHostsSeat(sitting, offSeat);
                 bool sittingDown = sitting == 1 || sitting == 2;
                 if (hostSitsHere || sitting < 1 || sitting > 4)
                     e.sittingSince = 0;
@@ -676,8 +680,10 @@ namespace game
                     LOG_DEBUG("NPCs: %08X %s here but not on the host; moving it out of its seat", ref,
                         sittingDown ? "sits down" : "sits");
                     e.sittingSince = 0;
+                    e.sitting = 0;
                     BringToPlayer(actor);
-                    Move(actor, pose);
+                    // the host's NPC sits elsewhere: back to where ours stood when asked, not into the seat
+                    Move(actor, npc.sitting && e.haveStandSpot ? e.standSpot : pose);
                     ++m_stoodUp;
                     continue;
                 }
@@ -689,6 +695,13 @@ namespace game
                 e.puppet.Update(actor, pose, now);
                 break;
             case coop::SeatDo::Sit:
+                if (!e.haveStandSpot)
+                {
+                    e.standSpot = current;
+                    e.standSpot.flags = 0;
+                    e.standSpot.moves = 0;
+                    e.haveStandSpot = true;
+                }
                 if (!e.legsLetGo)
                 {
                     e.puppet.Release(actor);
@@ -709,9 +722,20 @@ namespace game
                     e.puppet.Release(actor);
                     e.legsLetGo = true;
                 }
+                break;
+            case coop::SeatDo::Hold:
+                if (!e.haveStandSpot)
+                {
+                    e.standSpot = current;
+                    e.standSpot.flags = 0;
+                    e.standSpot.moves = 0;
+                    e.haveStandSpot = true;
+                }
+                e.legsLetGo = false;
+                e.puppet.Update(actor, e.standSpot, now);
                 if (e.seat.GaveUp(e.sitting, now))
                     LOG_INFO("NPCs: our copy of %s (%08X) still doesn't sit after %u tries while the host's sits; "
-                        "left standing where it is", Name(actor), ref, coop::kSeatTries);
+                        "held standing where it is", Name(actor), ref, coop::kSeatTries);
                 break;
             }
 

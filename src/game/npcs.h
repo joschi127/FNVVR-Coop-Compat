@@ -59,6 +59,8 @@ namespace game
             coop::SeatFollow seat;
             int sitting = 0;          // GetSitting of our copy at the last sit check
             bool legsLetGo = false;   // the puppet let go of its legs while it sits or is asked to
+            coop::Pose standSpot;     // where it stood when first asked to sit; held there between tries
+            bool haveStandSpot = false;
             uint32_t gearChanges = 0;
             uint32_t nextGearCheck = 0;
             uint32_t dressings = 0;

@@ -7113,26 +7113,40 @@ TEST(seat_follow_sits_near_the_seat_and_steers_otherwise)
     CHECK(seat.tries == 0);
     CHECK(seat.Step(true, 0, 12, 1000) == coop::SeatDo::Sit);             // near: ask it to sit
     CHECK(seat.tries == 1);
-    CHECK(seat.Step(true, 0, 12, 1001) == coop::SeatDo::Leave);           // waits between tries, never steers in
-    CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatTryEveryMs - 1) == coop::SeatDo::Leave);
+    CHECK(seat.Step(true, 0, 12, 1001) == coop::SeatDo::Leave);           // legs free while it starts to sit down
+    CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatSettleMs - 1) == coop::SeatDo::Leave);
+    CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatSettleMs) == coop::SeatDo::Hold);  // didn't sit: held, not steered in
+    CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatTryEveryMs - 1) == coop::SeatDo::Hold);
     CHECK(seat.Step(true, 0, 12, 1000 + coop::kSeatTryEveryMs) == coop::SeatDo::Sit);
-    for (int sitting = 1; sitting <= 4; ++sitting)                          // sits or sits down: left alone
-        CHECK(seat.Step(true, sitting, 12, 9000) == coop::SeatDo::Leave);
+    for (int sitting = 1; sitting <= 2; ++sitting)                          // sits down near the seat: left alone
+        CHECK(seat.Step(true, sitting, coop::kSeatReach, 9000) == coop::SeatDo::Leave);
+    for (int sitting = 3; sitting <= 4; ++sitting)                          // seated in the host's seat: left alone
+        CHECK(seat.Step(true, sitting, coop::kSeatSameSpot, 9000) == coop::SeatDo::Leave);
+    for (int sitting = 3; sitting <= 4; ++sitting)                          // seated in another chair: copied, stood up
+        CHECK(seat.Step(true, sitting, coop::kSeatSameSpot + 1, 9000) == coop::SeatDo::Steer);
     CHECK(seat.tries == 2);
     CHECK(seat.Step(true, 5, 12, 9000) == coop::SeatDo::Sit);
     CHECK(seat.tries == coop::kSeatTries);
     CHECK(!seat.GaveUp(0, 9001));                                         // the last try still has its wait
-    CHECK(seat.Step(true, 0, 12, 20000) == coop::SeatDo::Leave);          // no tries left: stands where it is
+    CHECK(seat.Step(true, 0, 12, 20000) == coop::SeatDo::Hold);           // no tries left: held where it stood
     CHECK(seat.GaveUp(0, 20000));
     CHECK(!seat.GaveUp(0, 20001));                                        // said once
+    CHECK(seat.Step(true, 0, coop::kSeatReach + 50, 20000) == coop::SeatDo::Steer);  // walked away: brought back
+    CHECK(seat.Step(true, 0, 150, 20100) == coop::SeatDo::Hold);          // back near: held again, not let go
+    CHECK(seat.Step(true, 3, 150, 20200) == coop::SeatDo::Steer);         // sat in a chair nearby: stood up
     CHECK(seat.Step(true, 3, coop::kSeatReach + 50, 20000) == coop::SeatDo::Steer);  // sits elsewhere: copy as usual
 
     CHECK(seat.Step(false, 3, 12, 21000) == coop::SeatDo::Steer);         // the host's stands up: all reset
     CHECK(seat.tries == 0 && !seat.saidGaveUp);
     CHECK(seat.Step(true, 0, 12, 22000) == coop::SeatDo::Sit);            // sits down again: tries again
 
+    CHECK(coop::InHostsSeat(2, coop::kSeatReach) && !coop::InHostsSeat(2, coop::kSeatReach + 1));
+    CHECK(coop::InHostsSeat(3, coop::kSeatSameSpot) && !coop::InHostsSeat(3, coop::kSeatSameSpot + 1));
+    CHECK(!coop::InHostsSeat(0, 0) && !coop::InHostsSeat(5, 0));
+
     coop::SeatFollow wrap;                                                 // tick counter wrapping
     CHECK(wrap.Step(true, 0, 0, 0xFFFFFFFFu - 10) == coop::SeatDo::Sit);
     CHECK(wrap.Step(true, 0, 0, 5) == coop::SeatDo::Leave);
+    CHECK(wrap.Step(true, 0, 0, 0xFFFFFFFFu - 10 + coop::kSeatSettleMs) == coop::SeatDo::Hold);
     CHECK(wrap.Step(true, 0, 0, coop::kSeatTryEveryMs) == coop::SeatDo::Sit);
 }
