@@ -207,15 +207,19 @@ game restrains it (`SetRestrained 1`: it stays where it is and runs no AI routin
 dies, fights or is no longer loaded, after 5 minutes at the most, while the host has the pause menu or the sleep/wait
 menu open (where it may save) or a loading screen shows, right before the host saves for everyone or makes a timed
 autosave (and not again for 3 seconds), before a save loads and on the way to the main menu. Only one NPC is held at
-a time, and only on the host. An NPC that is already restrained (by a quest, for example) is left as it is. Log:
-"Dialogue: holding <name> (<ref>) while <guest> talks with them", "Dialogue: <name> (<ref>) let go (<reason>)".
+a time, and only on the host. An NPC that is already restrained (by a quest, for example) is left as it is. An NPC
+that stays restrained when it is let go, or is not restrained yet right after `SetRestrained 1` (the command may take
+effect a little later; it is then not held in this conversation), is looked after: let go once it is (or becomes, within
+2 seconds) restrained and loaded; up to 4 such NPCs, a newer one pushes out the oldest (log: "no longer looking after").
+Log: "Dialogue: holding <name> (<ref>) while <guest> talks with them", "Dialogue: <name> (<ref>) let go (<reason>)".
 
 | Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
 |---|---|---|
 | `bHoldTalkPartner` | 1 | Read on the host; 0: the NPC a guest talks with follows its schedule as before |
 
 The restrained state is part of the NPC in a save. Saves the game makes on its own while a guest talks (quicksave,
-the game's autosaves) can't be seen coming and keep the NPC restrained (log: "the game saved ... while we hold").
+the game's autosaves) can't be seen coming and keep the NPC restrained (log: "the game saved ... is restrained by us"); so do NPCs that
+co-op still looks after to let go (above).
 Every such save is listed in `Data\config\NVCoop-held.txt` next to the player's `NVCoop.ini` (one line: the save's
 name, the NPC's id within its plugin and the plugin's file name; at most 4 lines, the oldest goes; malformed lines
 are dropped). When a listed save loads, also after the game was restarted, the NPC is let go as soon as it is loaded

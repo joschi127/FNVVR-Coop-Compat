@@ -65,6 +65,61 @@ namespace coop
         return !f.off && f.partner && !f.held && !f.savePoint && f.partner != leftAlone;
     }
 
+    // NPCs we let go of (or asked to hold) that may still be or yet become restrained by us: looked at again while
+    // loaded, and let go. A few at most; a new one pushes out the oldest. One that isn't restrained is dropped only
+    // after kTalkHoldLateMs, since SetRestrained may take effect a little later.
+    constexpr int kTalkHoldToFreeMost = 4;
+    constexpr uint32_t kTalkHoldLateMs = 2000;
+
+    struct TalkHoldToFree
+    {
+        uint32_t refs[kTalkHoldToFreeMost] = {};
+        uint32_t since[kTalkHoldToFreeMost] = {};
+        int count = 0;
+
+        // Adds ref (again: its time starts anew); returns the ref pushed out to make room, 0: none
+        uint32_t Add(uint32_t ref, uint32_t now)
+        {
+            if (!ref)
+                return 0;
+            Remove(ref);
+            uint32_t pushedOut = 0;
+            if (count == kTalkHoldToFreeMost)
+            {
+                pushedOut = refs[0];
+                RemoveAt(0);
+            }
+            refs[count] = ref;
+            since[count] = now;
+            ++count;
+            return pushedOut;
+        }
+        bool Remove(uint32_t ref)
+        {
+            for (int i = 0; i < count; ++i)
+                if (refs[i] == ref)
+                {
+                    RemoveAt(i);
+                    return true;
+                }
+            return false;
+        }
+        void RemoveAt(int i)
+        {
+            for (; i + 1 < count; ++i)
+            {
+                refs[i] = refs[i + 1];
+                since[i] = since[i + 1];
+            }
+            --count;
+            refs[count] = 0;
+            since[count] = 0;
+        }
+        void Clear() { *this = {}; }
+        // Whether the i-th, found not restrained, is dropped now
+        bool DropUnrestrained(int i, uint32_t now) const { return now - since[i] >= kTalkHoldLateMs; }
+    };
+
     // NPCs a save holds restrained (NVCoop-held.txt next to the player's NVCoop.ini): when the game saves while we
     // hold an NPC, the save keeps it restrained, so the save's name, the ref's id within its plugin and the plugin's
     // file name are kept (one line each, tab separated, at most kHeldInSavesMost lines); when that save loads, the

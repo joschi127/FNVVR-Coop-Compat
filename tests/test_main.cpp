@@ -7104,6 +7104,32 @@ TEST(talk_hold_saves_list_reads_writes_and_stays_small)
     CHECK(list.DropSave("Save 5") && list.count == 2);
 }
 
+// FNVVR-Coop-Compat: NPCs we let go that stayed (or may yet become) restrained
+TEST(talk_hold_to_free_keeps_a_few_and_waits_for_late_restraints)
+{
+    coop::TalkHoldToFree list;
+    CHECK(list.Add(0, 1) == 0 && list.count == 0);
+    for (uint32_t i = 1; i <= coop::kTalkHoldToFreeMost; ++i)
+        CHECK(list.Add(0x100 + i, 1000 * i) == 0);
+    CHECK(list.count == coop::kTalkHoldToFreeMost);
+    CHECK(list.Add(0x200, 9000) == 0x101);                  // full: the oldest goes
+    CHECK(list.count == coop::kTalkHoldToFreeMost && list.refs[0] == 0x102 && list.refs[3] == 0x200);
+    CHECK(list.Add(0x103, 9500) == 0);                      // again: moves to the end, its time starts anew
+    CHECK(list.count == coop::kTalkHoldToFreeMost && list.refs[3] == 0x103 && list.since[3] == 9500);
+    CHECK(list.refs[0] == 0x102 && list.refs[1] == 0x104 && list.refs[2] == 0x200);
+    CHECK(!list.DropUnrestrained(3, 9500 + coop::kTalkHoldLateMs - 1));  // SetRestrained may take effect late
+    CHECK(list.DropUnrestrained(3, 9500 + coop::kTalkHoldLateMs));
+    CHECK(list.Remove(0x104) && !list.Remove(0x104) && list.count == 3 && list.refs[1] == 0x200);
+    list.RemoveAt(0);
+    CHECK(list.count == 2 && list.refs[0] == 0x200 && list.refs[2] == 0);
+    list.Clear();
+    CHECK(list.count == 0 && list.refs[0] == 0);
+
+    coop::TalkHoldToFree wrap;                               // tick counter wrapping
+    wrap.Add(1, 0xFFFFFFFFu - 10);
+    CHECK(!wrap.DropUnrestrained(0, 5) && wrap.DropUnrestrained(0, coop::kTalkHoldLateMs));
+}
+
 // FNVVR-Coop-Compat
 TEST(seat_follow_sits_near_the_seat_and_steers_otherwise)
 {

@@ -41,7 +41,10 @@ namespace game
         uint32_t m_held = 0, m_heldAt = 0;  // the NPC we hold (host ref id), 0: none
         std::string m_heldName, m_friendName;
         uint32_t m_leftAlone = 0;   // the friend's partner we don't touch in this conversation
-        uint32_t m_toFree = 0;      // an NPC we let go but which stayed restrained (tried again while loaded)
+        // NPCs we let go but which stayed restrained, or asked to hold and which weren't restrained at once (let go
+        // while loaded); they stay restrained in a save the game makes meanwhile
+        coop::TalkHoldToFree m_toFree;
+        void AddToFree(uint32_t ref, const char* name);
         uint32_t m_pausedUntil = 0, m_nextLook = 0;
         std::string m_file;
         // After a listed save loaded: its NPCs (ref ids now), let go once loaded (looked at every few seconds)

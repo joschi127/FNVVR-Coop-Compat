@@ -37,7 +37,7 @@ namespace game
 
     void TalkHold::Update(coop::Coop& coop, uint32_t now, bool on, bool worldReady)
     {
-        if (!m_held && !m_toFree && !worldReady)
+        if (!m_held && !m_toFree.count && !worldReady)
             return;
         if (worldReady)
             FreeAfterLoad(now);
@@ -58,17 +58,22 @@ namespace game
             f.savePoint = !coop::IsDue(now, m_pausedUntil) || (worldReady && (MenuOpen(kPauseMenu) ||
                 MenuOpen(kSleepWaitMenu) || InLoadingScreen()));
 
-        if (m_toFree && worldReady)
-        {
-            TESObjectREFR* ref = LookupRef(m_toFree);
-            if (!IsActor(ref) || !Restrained(ref))
-                m_toFree = 0;
-            else if (Is3DLoaded(ref) && Free(ref))
+        if (worldReady)
+            for (int i = 0; i < m_toFree.count;)
             {
-                LOG_INFO("Dialogue: %s (%08X) let go (it stayed restrained before)", Name(ref), m_toFree);
-                m_toFree = 0;
+                uint32_t id = m_toFree.refs[i];
+                TESObjectREFR* ref = LookupRef(id);
+                if (id == m_held || !IsActor(ref) || (!Restrained(ref) && m_toFree.DropUnrestrained(i, now)))
+                    m_toFree.RemoveAt(i);
+                else if (Restrained(ref) && Is3DLoaded(ref) && Free(ref))
+                {
+                    LOG_INFO("Dialogue: %s (%08X) let go (it stayed or became restrained after we let go)", Name(ref),
+                        id);
+                    m_toFree.RemoveAt(i);
+                }
+                else
+                    ++i;
             }
-        }
 
         f.held = m_held;
         TESObjectREFR* held = m_held ? LookupRef(m_held) : nullptr;
@@ -101,12 +106,14 @@ namespace game
                 Name(npc), f.partner, coop.NameOf(talk.Talker()).c_str());
             return;
         }
+        m_toFree.Remove(f.partner);
         SetRestrained(npc, true);
         if (!Restrained(npc))
         {
             m_leftAlone = f.partner;
-            LOG_WARN("Dialogue: couldn't hold %s (%08X) while %s talks with them (life state %d)", Name(npc),
-                f.partner, coop.NameOf(talk.Talker()).c_str(), LifeState(npc));
+            LOG_WARN("Dialogue: couldn't hold %s (%08X) while %s talks with them (life state %d); let go if it becomes "
+                "restrained later", Name(npc), f.partner, coop.NameOf(talk.Talker()).c_str(), LifeState(npc));
+            AddToFree(f.partner, Name(npc));
             return;
         }
         m_held = f.partner;
@@ -127,13 +134,20 @@ namespace game
         bool wasRestrained = IsActor(ref) && Restrained(ref);
         if (!Free(ref))
         {
-            m_toFree = id;
+            AddToFree(id, m_heldName.c_str());
             LOG_WARN("Dialogue: %s (%08X) let go (%s), but it stayed restrained; trying again while it is loaded",
                 m_heldName.c_str(), id, why);
             return;
         }
         LOG_INFO("Dialogue: %s (%08X) let go (%s)%s", m_heldName.c_str(), id, why,
             wasRestrained ? "" : "; it wasn't restrained any more");
+    }
+
+    void TalkHold::AddToFree(uint32_t ref, const char* name)
+    {
+        if (uint32_t out = m_toFree.Add(ref, GetTickCount()))
+            LOG_WARN("Dialogue: no longer looking after %08X to let it go (%s (%08X) is newer); it may stay restrained",
+                out, name, ref);
     }
 
     void TalkHold::BeforeSave(uint32_t now)
@@ -150,19 +164,33 @@ namespace game
             return;
         coop::HeldInSaves list = ReadFile();
         bool changed = list.DropSave(save);
+        // the NPC we hold, and those we let go that are still restrained, stay restrained in that save
+        uint32_t ids[1 + coop::kTalkHoldToFreeMost] = {};
+        int n = 0;
         if (m_held)
+            ids[n++] = m_held;
+        for (int i = 0; i < m_toFree.count; ++i)
         {
-            std::vector<std::string> mods = LoadedMods();
-            uint32_t index = m_held >> 24;
-            if (index < mods.size() && list.Add({save, m_held & 0x00FFFFFF, mods[index]}))
+            uint32_t id = m_toFree.refs[i];
+            TESObjectREFR* ref = LookupRef(id);
+            if (id != m_held && IsActor(ref) && Restrained(ref))
+                ids[n++] = id;
+        }
+        std::vector<std::string> mods = n ? LoadedMods() : std::vector<std::string>();
+        for (int i = 0; i < n; ++i)
+        {
+            uint32_t id = ids[i];
+            std::string name = id == m_held ? m_heldName : std::string(Name(LookupRef(id)));
+            uint32_t index = id >> 24;
+            if (index < mods.size() && list.Add({save, id & 0x00FFFFFF, mods[index]}))
             {
                 changed = true;
-                LOG_WARN("Dialogue: the game saved \"%s\" while we hold %s (%08X); it stays restrained in that save "
-                    "and is let go when the save loads (NVCoop-held.txt)", save.c_str(), m_heldName.c_str(), m_held);
+                LOG_WARN("Dialogue: the game saved \"%s\" while %s (%08X) is restrained by us; it stays restrained in "
+                    "that save and is let go when the save loads (NVCoop-held.txt)", save.c_str(), name.c_str(), id);
             }
             else
-                LOG_WARN("Dialogue: the game saved \"%s\" while we hold %s (%08X), which belongs to no plugin; it "
-                    "stays restrained in that save", save.c_str(), m_heldName.c_str(), m_held);
+                LOG_WARN("Dialogue: the game saved \"%s\" while %s (%08X), which belongs to no plugin, is restrained "
+                    "by us; it stays restrained in that save", save.c_str(), name.c_str(), id);
         }
         if (changed)
             WriteFile(list);
@@ -171,7 +199,7 @@ namespace game
     void TalkHold::Loaded(const std::string& save)
     {
         m_held = 0;
-        m_toFree = 0;
+        m_toFree.Clear();
         m_leftAlone = 0;
         for (uint32_t& ref : m_afterLoad)
             ref = 0;
