@@ -195,6 +195,8 @@ uint32_t Speech::Prepare(const std::string& text, const coop::VoiceStyle& style,
     uint32_t id;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_unavailable)  // again under the lock: the speech thread may have just found it missing
+            return 0;
         StartThread();
         while (m_prepared.size() >= kMaxPrepared)
             m_prepared.pop_front();
@@ -295,8 +297,8 @@ void Speech::Run()
 {
     // FNVVR-Coop-Compat: without Windows' speech, lines rendered ahead fail at once (callers then don't wait)
     auto unavailable = [this] {
-        m_unavailable = true;
         std::lock_guard<std::mutex> lock(m_mutex);
+        m_unavailable = true;
         for (Prepared& p : m_prepared)
             if (!p.status.ready)
                 p.status.failed = p.status.finished = true;
