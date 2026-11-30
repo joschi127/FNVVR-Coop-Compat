@@ -126,7 +126,7 @@ if(GAME_DIR)
 endif()
 
 # Fake friend: pretend second player for testing on one PC
-add_executable(fakefriend tools/fakefriend/main.cpp)
+add_executable(fakefriend tools/fakefriend/main.cpp src/speech.cpp)
 target_link_libraries(fakefriend PRIVATE nvcoop_core)
 
 # Tests

@@ -1,11 +1,12 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync modes arms and mirror;
-// savelooks/looks (another player's looks kept in a file and worn).
+// savelooks/looks (another player's looks kept in a file and worn); talk (chosen dialogue lines read aloud).
 
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
 #include "coop/clock.h"
 #include "log.h"
+#include "speech.h"
 
 #include <atomic>
 #include <cctype>
@@ -296,6 +297,117 @@ namespace
         private:
             bool m_mirroring = false;
             uint32_t m_nextSay = 0;
+        };
+    }
+
+    // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md). "talk" plays a conversation every
+    // 15 s as a player would: it says it's talking (to talknpc=<ref id>, else to an unknown reference), sends a
+    // chosen line (short and long by turns) and, when that line has been said (lead + its length + gap, as the
+    // plugin does), the answer as a subtitle, then its stop. The line's length comes from rendering it here with
+    // Windows' speech (the game PC renders the same). Every send and every chosen line received is logged with its
+    // tick, so on one PC the logs show the timing exactly.
+    namespace talk
+    {
+        constexpr uint32_t kEveryMs = 15000;
+        constexpr uint32_t kLeadMs = 300, kGapMs = 250, kMaxMs = 8000, kRenderWaitMs = 1500;  // the plugin's defaults
+        constexpr uint32_t kAnswerMs = 3000;
+        constexpr uint32_t kUnknownNpc = 0x00FFFFF0;
+        const char* const kLines[] = {
+            "Hello there. Who are you?",
+            "[Speech 45/50] Listen, I have walked a long way through the desert, I am tired, my feet hurt, and I "
+            "would really appreciate it if you could tell me where I can find the man in the checkered coat.",
+        };
+
+        class Show
+        {
+        public:
+            explicit Show(uint32_t npc) : m_npc(npc ? npc : kUnknownNpc) {}
+
+            void Update(coop::Coop& coop, uint32_t now)
+            {
+                for (const coop::Coop::ChosenLineHeard& h : coop.TakeChosenLines())
+                    LOG_INFO("Talk: ChosenLine from %s received at %u ms (line %08X, \"%s\")",
+                        coop.NameOf(h.line.player).c_str(), h.at, h.line.info, h.line.text.c_str());
+                if (!coop.InGame())
+                {
+                    m_step = Step::Idle;
+                    return;
+                }
+                switch (m_step)
+                {
+                case Step::Idle:
+                    if (!coop::IsDue(now, m_next))
+                        return;
+                    m_next = now + kEveryMs;
+                    m_text = coop::SpokenChoice(kLines[m_turn++ % 2]);
+                    coop.SetMyConversation(true, m_npc);
+                    m_speech.Release(m_render);
+                    m_render = m_speech.Prepare(m_text, Style(), kMaxMs);
+                    m_since = now;
+                    m_step = Step::Rendering;
+                    LOG_INFO("Talk: talking to %08X at %u ms", m_npc, now);
+                    return;
+                case Step::Rendering:
+                {
+                    Speech::Status st = m_speech.Query(m_render);
+                    bool waited = now - m_since >= kRenderWaitMs;
+                    if (!st.ready && !st.failed && st.known && !waited)
+                        return;
+                    m_lengthMs = st.ready ? st.lengthMs : static_cast<uint32_t>(m_text.size()) * 65;
+                    net::ChosenLine line;
+                    line.speaker = m_npc;
+                    line.text = m_text;
+                    line.style = Style();
+                    coop.SendChosenLine(line);
+                    m_sentAt = GetTickCount();
+                    m_answerAt = m_sentAt + kLeadMs + m_lengthMs + kGapMs;
+                    m_step = Step::Saying;
+                    LOG_INFO("Talk: ChosenLine sent at %u ms (%u ms long%s%s): \"%s\"; answer at %u ms", m_sentAt,
+                        m_lengthMs, st.ready ? "" : ", estimated", st.rateBoost ? ", said faster" : "", m_text.c_str(),
+                        m_answerAt);
+                    return;
+                }
+                case Step::Saying:
+                    if (static_cast<int32_t>(now - m_answerAt) < 0)
+                        return;
+                    {
+                        net::Subtitle s;
+                        s.speaker = m_npc;
+                        s.text = "Well, that is a long story. Pull up a chair.";
+                        coop.ShareSubtitle(s);
+                        uint32_t sent = GetTickCount();
+                        LOG_INFO("Talk: answer subtitle sent at %u ms (%u ms after the ChosenLine)", sent,
+                            sent - m_sentAt);
+                    }
+                    m_stopAt = now + kAnswerMs;
+                    m_step = Step::Answering;
+                    return;
+                case Step::Answering:
+                    if (static_cast<int32_t>(now - m_stopAt) < 0)
+                        return;
+                    {
+                        net::Subtitle stop;
+                        stop.speaker = m_npc;
+                        stop.stop = true;
+                        coop.ShareSubtitle(stop);
+                    }
+                    coop.SetMyConversation(false, 0);
+                    LOG_INFO("Talk: answer stopped and conversation ended at %u ms", GetTickCount());
+                    m_step = Step::Idle;
+                    return;
+                }
+            }
+
+        private:
+            static coop::VoiceStyle Style() { return coop::VoiceStyle{1, 1, 2, 0, 0}; }
+            enum class Step { Idle, Rendering, Saying, Answering };
+            Step m_step = Step::Idle;
+            uint32_t m_npc;
+            uint32_t m_next = 0, m_since = 0, m_sentAt = 0, m_answerAt = 0, m_stopAt = 0, m_lengthMs = 0;
+            uint32_t m_render = 0;
+            unsigned m_turn = 0;
+            std::string m_text;
+            Speech m_speech;
         };
     }
 
@@ -684,7 +796,9 @@ namespace
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
             "      player's arms back, as a mirror image)\n"
             "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n"
-            "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too\n");
+            "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too\n"
+            "  talk [talknpc=<ref id>]: every 15 s a chosen dialogue line (short and long by turns) and its answer,\n"
+            "      as a player talking (to that NPC) sends them; logs the ticks and the chosen lines it gets\n");
         return 1;
     }
 }
@@ -704,6 +818,8 @@ int main(int argc, char** argv)
     bool npcCycle = false;
     uint32_t npcReal = 0;
     bool armShow = false, armMirror = false, sneakCycle = false;
+    bool talking = false;
+    uint32_t talkNpc = 0;
     const char* saveLooksTo = nullptr;
     const char* looksFrom = nullptr;
     const char* recordTo = nullptr;
@@ -749,6 +865,10 @@ int main(int argc, char** argv)
             sneakCycle = true;
         else if (std::strcmp(argv[i], "mirror") == 0)
             armMirror = true;
+        else if (std::strcmp(argv[i], "talk") == 0)
+            talking = true;
+        else if (std::strncmp(argv[i], "talknpc=", 8) == 0)
+            talkNpc = std::strtoul(argv[i] + 8, nullptr, 16);
         else if (std::strncmp(argv[i], "record=", 7) == 0)
             recordTo = argv[i] + 7;
         else if (std::strncmp(argv[i], "replay=", 7) == 0)
@@ -821,6 +941,7 @@ int main(int argc, char** argv)
     Walker walker(still, startFar, armShow || armMirror, sneakCycle);
     arms::Show armShowing;
     arms::Mirror armMirroring;
+    talk::Show talkShow(talkNpc);
     FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal);
     uint32_t nextHit = 0;
     uint32_t nextAttack = 0, attacks = 0;
@@ -855,6 +976,8 @@ int main(int argc, char** argv)
             armMirroring.Update(coop, now);
         else if (armShow || armMirror)
             coop.SetMyArms(nullptr);
+        if (talking)
+            talkShow.Update(coop, now);
         if (goDown && coop.InGame() && coop::IsDue(now, downAt))
         {
             goDown = false;
