@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync modes arms and mirror;
-// savelooks/looks (another player's looks kept in a file and worn); talk (chosen dialogue lines read aloud).
+// savelooks/looks (another player's looks kept in a file and worn); talk (chosen dialogue lines read aloud);
+// npcsit (the shared NPC takes turns sitting at a place and standing beside it).
 
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
@@ -733,10 +734,21 @@ namespace
         uint32_t m_space = 0;
     };
 
+    // FNVVR-Coop-Compat: npcsit=<x>,<y>,<z>[,<heading>] for npc=<ref id>: the NPC stands 150 units beside that place
+    // for 20 s, then sits there (the place of the NPC while it sits in the host's game) for 40 s, and again
+    struct SeatTurns
+    {
+        bool on = false;
+        float x = 0, y = 0, z = 0, heading = 0;
+        static constexpr uint32_t kStandMs = 20000, kSitMs = 40000;
+        static constexpr float kBeside = 150;
+    };
+
     class FakeNpcs
     {
     public:
-        FakeNpcs(uint32_t count, bool cycle, uint32_t real) : m_count(count), m_cycle(cycle), m_real(real) {}
+        FakeNpcs(uint32_t count, bool cycle, uint32_t real, const SeatTurns& seat = {})
+            : m_count(count), m_cycle(cycle), m_real(real), m_seat(seat) {}
         void Update(coop::Coop& coop, uint32_t now)
         {
             if ((!m_count && !m_real) || coop.GetRole() != coop::Role::Host)
@@ -750,7 +762,23 @@ namespace
             if (m_real && !m_realState.ref)
             {
                 m_realState = {m_real, them.x + 300, them.y, them.z, 0, 0, 0, 100, 100, 0, 0, 0};
-                LOG_INFO("Sharing NPC %08X (from the game's files), standing still", m_real);
+                if (m_seat.on)
+                    m_seatFrom = now;
+                LOG_INFO("Sharing NPC %08X (from the game's files), %s", m_real,
+                    m_seat.on ? "standing beside its seat and sitting there by turns" : "standing still");
+            }
+            if (m_realState.ref && m_seat.on)
+            {
+                bool sits = (now - m_seatFrom) % (SeatTurns::kStandMs + SeatTurns::kSitMs) >= SeatTurns::kStandMs;
+                m_realState.x = m_seat.x + (sits ? 0 : SeatTurns::kBeside);
+                m_realState.y = m_seat.y;
+                m_realState.z = m_seat.z;
+                m_realState.heading = m_seat.heading;
+                m_realState.flags = sits ? net::kNpcSitting : 0;
+                if (sits != m_seatSits || !m_seatSaid)
+                    LOG_INFO("Now NPC %08X %s", m_real, sits ? "sits at its seat" : "stands beside its seat");
+                m_seatSits = sits;
+                m_seatSaid = true;
             }
             if (m_cycle && m_npcs.size() == m_count && coop::IsDue(now, m_cycleAt))
             {
@@ -783,6 +811,9 @@ namespace
         uint32_t m_count;
         bool m_cycle;
         uint32_t m_real;
+        SeatTurns m_seat;
+        uint32_t m_seatFrom = 0;
+        bool m_seatSits = false, m_seatSaid = false;
         net::NpcState m_realState{};
         std::vector<net::NpcState> m_npcs;
         uint32_t m_serial = 1, m_nextAddAt = 0, m_cycleAt = 0;
@@ -792,7 +823,8 @@ namespace
     {
         std::printf("usage:\n  fakefriend join [address] [port] [name] [hit=<ref id>] [still] [down] [revive] [attack] [far]\n"
             "  fakefriend host [port] [name] [hurt] [still] [down] [revive] [attack] [far] [npcs=<count> [cycle]]\n"
-            "      [npc=<ref id>]\n"
+            "      [npc=<ref id> [npcsit=<x>,<y>,<z>[,<heading degrees>]]]\n"
+            "      npcsit: that NPC stands 150 units beside the place for 20 s, then sits there for 40 s, and again\n"
             "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n"
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
             "      player's arms back, as a mirror image)\n"
@@ -818,6 +850,7 @@ int main(int argc, char** argv)
     uint32_t npcCount = 0;
     bool npcCycle = false;
     uint32_t npcReal = 0;
+    SeatTurns npcSeat;
     bool armShow = false, armMirror = false, sneakCycle = false;
     bool talking = false;
     uint32_t talkNpc = 0;
@@ -854,6 +887,14 @@ int main(int argc, char** argv)
         }
         else if (std::strncmp(argv[i], "npc=", 4) == 0)
             npcReal = std::strtoul(argv[i] + 4, nullptr, 16);
+        else if (std::strncmp(argv[i], "npcsit=", 7) == 0)
+        {
+            float degrees = 0;
+            if (sscanf_s(argv[i] + 7, "%f,%f,%f,%f", &npcSeat.x, &npcSeat.y, &npcSeat.z, &degrees) < 3)
+                return Usage();
+            npcSeat.heading = degrees * 3.14159265f / 180.0f;
+            npcSeat.on = true;
+        }
         else if (std::strcmp(argv[i], "cycle") == 0)
             npcCycle = true;
         else if (std::strcmp(argv[i], "arms") == 0)
@@ -885,7 +926,7 @@ int main(int argc, char** argv)
     }
     argc = static_cast<int>(args.size());
     argv = args.data();
-    if (argc < 2 || (recordTo && replayFrom) || (armShow && armMirror))
+    if (argc < 2 || (recordTo && replayFrom) || (armShow && armMirror) || (npcSeat.on && !npcReal))
         return Usage();
 
     Log::EchoToConsole(true);
@@ -943,7 +984,7 @@ int main(int argc, char** argv)
     arms::Show armShowing;
     arms::Mirror armMirroring;
     talk::Show talkShow(talkNpc);
-    FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal);
+    FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal, npcSeat);
     uint32_t nextHit = 0;
     uint32_t nextAttack = 0, attacks = 0;
     float health = heal ? 60.0f : 100.0f;
