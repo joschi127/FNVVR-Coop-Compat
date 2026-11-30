@@ -49,6 +49,7 @@ struct Config
     int talkLogStyle = 1;
     bool talkLogHudColor = true;
     int talkLogRed = 255, talkLogGreen = 255, talkLogBlue = 255;
+    bool talkLogHidesSubtitles = true;  // FNVVR-Coop-Compat: no game subtitle for a line the talk log shows
     int talkLogReplyLead = 1000;  // FNVVR-Coop-Compat: ms the chosen answer shows before the reply follows
     // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md): my chosen lines (and my game waits
     // for them), other players' chosen lines (within iTalkLogRange), their volume, the head start for rendering,

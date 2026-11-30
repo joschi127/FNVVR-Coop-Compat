@@ -106,6 +106,7 @@ void Config::LoadPlayer(const std::string& path)
         Write(path, "iTalkLogGreen", talkLogGreen);
         Write(path, "iTalkLogBlue", talkLogBlue);
         Write(path, "iTalkLogReplyLead", talkLogReplyLead);
+        Write(path, "bTalkLogHidesSubtitles", talkLogHidesSubtitles);
         Write(path, "bDialogueSpeech", dialogueSpeech);                          // FNVVR-Coop-Compat
         Write(path, "bDialogueSpeechOthers", dialogueSpeechOthers);              // FNVVR-Coop-Compat
         Write(path, "iDialogueSpeechVolume", dialogueSpeechVolume);              // FNVVR-Coop-Compat
@@ -173,6 +174,7 @@ void Config::LoadPlayer(const std::string& path)
     talkLogGreen = number("iTalkLogGreen", talkLogGreen, 0, 255);
     talkLogBlue = number("iTalkLogBlue", talkLogBlue, 0, 255);
     talkLogReplyLead = number("iTalkLogReplyLead", talkLogReplyLead, 0, 3000);
+    talkLogHidesSubtitles = flag("bTalkLogHidesSubtitles", talkLogHidesSubtitles);
     // FNVVR-Coop-Compat: chosen dialogue lines read aloud
     dialogueSpeech = flag("bDialogueSpeech", dialogueSpeech);
     dialogueSpeechOthers = flag("bDialogueSpeechOthers", dialogueSpeechOthers);

@@ -126,6 +126,7 @@ both at once (the host learns the chosen answer only when the reply starts), so 
 | Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
 |---|---|---|
 | `iTalkLogReplyLead` | 1000 | Milliseconds (0 to 3000) the chosen answer shows alone before the reply follows; 0: both at once |
+| `bTalkLogHidesSubtitles` | 1 | A line the talk log shows gets no game subtitle as well (in VR it was seen twice: on the talk panel and as the game's subtitle); 0: both |
 
 When the chooser reads their lines aloud (`bDialogueSpeech`, next section), the answer arrives at the click instead
 and the reply is not held back.

@@ -439,7 +439,8 @@ namespace game
     void SetWorldSpeed(float speed);
     bool WatchSpeedChanges();
     struct Sound { uint32_t id = 0xFFFFFFFF; uint8_t assumeSuccess = 0; uint32_t state = 0; };
-    bool SayLine(TESObjectREFR* speaker, uint32_t topic, uint32_t info, int response, Sound& sound);
+    // subtitle false: the game shows no subtitle for it (FNVVR-Coop-Compat: the talk log shows the line already)
+    bool SayLine(TESObjectREFR* speaker, uint32_t topic, uint32_t info, int response, Sound& sound, bool subtitle = true);
     void StopSound(Sound& sound);
     bool StopSpeaking(const TESObjectREFR* speaker);
     bool IsPlaying(Sound& sound);

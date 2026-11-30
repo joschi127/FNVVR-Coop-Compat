@@ -2432,6 +2432,7 @@ namespace
         talkLog.green = static_cast<uint8_t>(g_config.talkLogGreen);
         talkLog.blue = static_cast<uint8_t>(g_config.talkLogBlue);
         talkLog.replyLeadMs = g_config.talkLogReplyLead;
+        talkLog.hidesSubtitles = g_config.talkLogHidesSubtitles;
         g_dialogue.SetTalkLog(talkLog);
         game::Dialogue::SpeechSettings speech;  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
         speech.mine = g_config.dialogueSpeech;

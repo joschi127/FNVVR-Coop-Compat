@@ -36,6 +36,7 @@ namespace game
             int style = 1;
             bool dividers = true, hudColor = true, preview = false, alignRight = false;
             uint8_t red = 255, green = 255, blue = 255;
+            bool hidesSubtitles = true;  // FNVVR-Coop-Compat: no game subtitle for a line the talk log shows
             int replyLeadMs = 1000;  // FNVVR-Coop-Compat: the reply that follows a chosen answer waits this long
         };
         void SetTalkLog(const TalkLogSettings& settings) { m_talkLogSettings = settings; }

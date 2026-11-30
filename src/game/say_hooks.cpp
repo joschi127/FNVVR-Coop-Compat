@@ -404,7 +404,7 @@ namespace game
         return false;
     }
 
-    bool SayLine(TESObjectREFR* speaker, uint32_t topicId, uint32_t infoId, int response, Sound& sound)
+    bool SayLine(TESObjectREFR* speaker, uint32_t topicId, uint32_t infoId, int response, Sound& sound, bool subtitle)
     {
         sound = Sound{};
         TESForm* topic = LookupForm(topicId);
@@ -423,7 +423,7 @@ namespace game
         auto* general = reinterpret_cast<uint8_t*>(addr::kSettingGeneralSubtitles + 4);
         const auto* dialogue = reinterpret_cast<const uint8_t*>(addr::kSettingDialogueSubtitles + 4);
         uint8_t was = *general;
-        *general = *dialogue;
+        *general = subtitle ? *dialogue : 0;
         say(process, speaker, topic, 0, 0, 1, 1);
         *general = was;
         std::lock_guard<std::mutex> lock(g_voicesLock);

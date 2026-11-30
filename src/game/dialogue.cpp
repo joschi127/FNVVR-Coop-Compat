@@ -584,8 +584,14 @@ namespace game
             StopSound(m_heard);
             EndSubtitle(m_heardText);
             m_heardText = s.text;
+            // FNVVR-Coop-Compat: a line the talk log shows gets no game subtitle as well (seen twice in VR)
+            bool inTalkLog = false;
             if (TESObjectREFR* who = log.on ? within(s, static_cast<float>(log.range)) : nullptr)
+            {
                 m_talkLog.Add(coop::TalkLine(Name(who), s.text), now);
+                inTalkLog = true;
+            }
+            bool gameSubtitle = !(inTalkLog && log.hidesSubtitles);
             TESObjectREFR* speaker = within(s, coop::kSamePlaceDistance);
             if (!speaker)
             {
@@ -594,9 +600,9 @@ namespace game
             }
             m_heardSpeaker = s.speaker;
             const char* name = Name(speaker);
-            if (s.info && SayLine(speaker, s.topic, s.info, s.response, m_heard))
+            if (s.info && SayLine(speaker, s.topic, s.info, s.response, m_heard, gameSubtitle))
                 ++m_linesSaid;
-            else
+            else if (gameSubtitle)
             {
                 m_heardText = *name ? std::string(name) + ": " + s.text : s.text;
                 ShowSubtitle(speaker, m_heardText.c_str());
