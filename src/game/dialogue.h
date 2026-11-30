@@ -120,6 +120,19 @@ namespace game
         bool m_replyChosen = false;
         uint32_t m_replyChosenAt = 0;
         void UpdateOwnChoice(bool talking, TESObjectREFR* partner, uint32_t now);
+        // Theirs: the line being read aloud here, and the last player whose chosen line came (their reply isn't
+        // held or shown again; the answer's arrival is logged)
+        struct TheirChoice
+        {
+            uint32_t speech = 0, arrivedAt = 0, playAt = 0;
+            uint8_t player = 0;
+            float volume = 0, pan = 0;
+            bool playAsked = false, startLogged = false;
+        };
+        TheirChoice m_theirs;
+        uint8_t m_chosenFrom = 0;
+        uint32_t m_chosenFromAt = 0;
+        bool m_awaitAnswer = false;
         void GiveOwnClick(const char* how, uint32_t now);
     };
 }

@@ -259,6 +259,11 @@ namespace game
             if (m_own.active)
                 GiveOwnClick("co-op isn't on", now);
             m_replyChosen = false;
+            if (m_speech && m_theirs.speech)
+                m_speech->Stop(m_theirs.speech, 30);
+            m_theirs = {};
+            m_chosenFromAt = 0;
+            m_awaitAnswer = false;
             m_openSince = 0;
             m_reportedTalking = false;
             m_reportedNpc = 0;
@@ -446,11 +451,105 @@ namespace game
             TESObjectREFR* speaker = host ? LookupRef(s.speaker) : m_npcs->OurRefOf(s.speaker);
             return placed && speaker && GetPose(speaker, at) && coop::Within(me, at, distance) ? speaker : nullptr;
         };
+        // FNVVR-Coop-Compat: chosen dialogue lines read aloud. Another player's chosen line shows in the talk log
+        // when it arrives and is read aloud lead ms later (its chooser starts it lead ms after the click); a late
+        // render skips what would already have been said. Their reply then isn't held or shown again.
+        const SpeechSettings& speak = m_speechSettings;
+        auto nearRef = [&](TESObjectREFR* ref, float distance) {
+            coop::Pose there;
+            return placed && ref && GetPose(ref, there) && coop::Within(me, there, distance);
+        };
+        for (const coop::Coop::ChosenLineHeard& h : m_coop->TakeChosenLines())
+        {
+            const net::ChosenLine& c = h.line;
+            std::string name = m_coop->NameOf(c.player);
+            LOG_INFO("Dialogue speech: ChosenLine from %s received at %u ms (line %08X, \"%s\")", name.c_str(), h.at,
+                c.info, c.text.c_str());
+            TESObjectREFR* npc = c.speaker ? (host ? LookupRef(c.speaker) : m_npcs->OurRefOf(c.speaker)) : nullptr;
+            TESObjectREFR* character = m_characterOf ? m_characterOf(c.player) : nullptr;
+            float range = static_cast<float>(log.range);
+            bool nearby = nearRef(npc, range) || nearRef(character, range);
+            m_chosenFrom = c.player;
+            m_chosenFromAt = now ? now : 1;
+            m_awaitAnswer = true;
+            if (log.on && nearby)
+                m_talkLog.Add(coop::TalkLine(name, c.text, true), now);
+            if (!m_speech || !speak.others || !nearby)
+            {
+                LOG_INFO("Dialogue speech: %s's line not read aloud here (%s)", name.c_str(),
+                    !nearby ? "too far away" : "off here");
+                continue;
+            }
+            if (m_theirs.speech)
+                m_speech->Stop(m_theirs.speech, 30);
+            m_theirs = {};
+            m_theirs.speech = m_speech->Prepare(c.text, c.style, static_cast<uint32_t>(speak.maxMs));
+            m_theirs.player = c.player;
+            m_theirs.arrivedAt = h.at;
+            m_theirs.playAt = h.at + static_cast<uint32_t>(speak.leadMs);
+            coop::Pose them;
+            TESObjectREFR* from = character ? character : npc;
+            coop::SpeechMix mix;
+            if (placed && from && GetPose(from, them) && them.space == me.space)
+                mix = coop::MixSpeech(them.x - me.x, them.y - me.y, them.z - me.z, me.heading);
+            m_theirs.volume = mix.volume * speak.volume / 100.0f;
+            m_theirs.pan = mix.pan;
+        }
+        if (m_theirs.speech)
+        {
+            Speech::Status st = m_speech->Query(m_theirs.speech);
+            if (!m_theirs.playAsked && st.ready)
+            {
+                m_speech->PlayAt(m_theirs.speech, m_theirs.playAt, true, m_theirs.volume, m_theirs.pan,
+                    m_theirs.player);
+                m_theirs.playAsked = true;
+            }
+            if (st.started && !m_theirs.startLogged)
+            {
+                m_theirs.startLogged = true;
+                LOG_INFO("Dialogue speech: %s's line started here at %u ms (%u ms after it arrived, %u ms skipped), "
+                    "%u ms long", m_coop->NameOf(m_theirs.player).c_str(), st.startedAt, st.startedAt - m_theirs.arrivedAt,
+                    st.skippedMs, st.lengthMs);
+            }
+            if (!st.known || st.finished)
+            {
+                if (st.failed)
+                    LOG_INFO("Dialogue speech: %s's line couldn't be rendered here", m_coop->NameOf(m_theirs.player).c_str());
+                m_theirs = {};
+            }
+            else if (!st.started && now - m_theirs.arrivedAt > static_cast<uint32_t>(speak.maxMs + speak.leadMs))
+            {
+                m_speech->Stop(m_theirs.speech, 0);
+                m_theirs = {};
+            }
+        }
         // FNVVR-Coop-Compat: the host learns the chosen answer only when the reply starts and sends both at once;
         // the answer shows first and the reply (with its voice and its stop) follows after replyLeadMs
         constexpr size_t kMostHeldSubtitles = 64;
         for (net::Subtitle& s : m_coop->TakeSubtitles())
         {
+            // FNVVR-Coop-Compat: the answer to a chosen line read aloud: logged (to compare the PCs' timing); our
+            // reading of the chosen line fades out quickly if it still plays
+            if (!s.stop && !s.reply && m_awaitAnswer && s.playerId == m_chosenFrom)
+            {
+                m_awaitAnswer = false;
+                m_chosenFromAt = 0;  // its reply (none comes from this build) isn't waited for anymore
+                bool playing = false;
+                if (m_theirs.speech && m_theirs.player == s.playerId)
+                {
+                    Speech::Status st = m_speech->Query(m_theirs.speech);
+                    playing = st.started && !st.finished;
+                    m_speech->Stop(m_theirs.speech, 30);
+                    m_theirs = {};
+                }
+                LOG_INFO("Dialogue speech: the answer in %s's conversation arrived at %u ms%s",
+                    m_coop->NameOf(s.playerId).c_str(), now, playing ? "; their line still played: faded out" : "");
+            }
+            if (s.reply && m_chosenFromAt && s.playerId == m_chosenFrom && now - m_chosenFromAt < 60000)
+            {
+                m_chosenFromAt = 0;  // shown when it was chosen; the answer isn't held
+                continue;
+            }
             if (s.reply)
             {
                 if (log.on && within(s, static_cast<float>(log.range)))
