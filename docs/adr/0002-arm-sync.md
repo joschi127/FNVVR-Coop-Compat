@@ -60,6 +60,11 @@ Option 2.
   over the character's head bone is learned while the character stands (slowly, so a short physical crouch does not
   count much); while it sneaks, the hands go down by as much as the sent head is above where the head bone now is
   (at most 80 game units). Before anything is learned, the head is taken to be 6 units over the head bone.
+  Headset check h22 (2026-12-01): the height was right, but a hand stretched forward stayed close to the crouched body;
+  the player had to reach about 40 cm further than standing. The crouch leans the character's head and shoulders
+  forward, so now the head bone's place in front of the feet is learned the same way while standing, and while
+  sneaking the hands also go forward by as much as the head bone went (at most 50 game units; 4.5 units in front of
+  the feet until learned). Emulator run: the head bone goes about 20 units forward in the crouch, the shoulder about 13.
 
 ## Test state
 
