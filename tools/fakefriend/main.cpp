@@ -307,9 +307,33 @@ namespace
     // plugin does), the answer as a subtitle, then its stop. The line's length comes from rendering it here with
     // Windows' speech (the game PC renders the same). Every send and every chosen line received is logged with its
     // tick, so on one PC the logs show the timing exactly. While it talks, a host with bHoldTalkPartner holds the NPC
-    // talknpc names (log "Dialogue: holding ...", "... let go (the conversation ended)").
+    // talknpc names (log "Dialogue: holding ...", "... let go (the conversation ended)"). talkline=<topic>,<info>,
+    // <response>,<text> makes the answer a real line of the game (its form ids as a host log shows them), so the
+    // game PC says it with its voice file; without it, the answer is a made-up text (no voice).
     namespace talk
     {
+        struct Answer
+        {
+            uint32_t topic = 0, info = 0;
+            uint8_t response = 0;
+            std::string text = "Well, that is a long story. Pull up a chair.";
+
+            // "<topic>,<info>,<response>,<text>", ids in hex; false when it doesn't read
+            bool Parse(const char* s)
+            {
+                unsigned topicId = 0, infoId = 0, resp = 0;
+                int used = 0;
+                if (sscanf_s(s, "%x,%x,%u,%n", &topicId, &infoId, &resp, &used) < 3 || used == 0 || !infoId ||
+                    resp > 255 || !s[used])
+                    return false;
+                topic = topicId;
+                info = infoId;
+                response = static_cast<uint8_t>(resp);
+                text = s + used;
+                return true;
+            }
+        };
+
         constexpr uint32_t kEveryMs = 15000;
         constexpr uint32_t kLeadMs = 300, kGapMs = 250, kMaxMs = 8000, kRenderWaitMs = 1500;  // the plugin's defaults
         constexpr uint32_t kAnswerMs = 3000;
@@ -323,7 +347,7 @@ namespace
         class Show
         {
         public:
-            explicit Show(uint32_t npc) : m_npc(npc ? npc : kUnknownNpc) {}
+            Show(uint32_t npc, const Answer& answer) : m_npc(npc ? npc : kUnknownNpc), m_answer(answer) {}
 
             void Update(coop::Coop& coop, uint32_t now)
             {
@@ -375,7 +399,10 @@ namespace
                     {
                         net::Subtitle s;
                         s.speaker = m_npc;
-                        s.text = "Well, that is a long story. Pull up a chair.";
+                        s.topic = m_answer.topic;
+                        s.info = m_answer.info;
+                        s.response = m_answer.response;
+                        s.text = m_answer.text;
                         coop.ShareSubtitle(s);
                         uint32_t sent = GetTickCount();
                         LOG_INFO("Talk: answer subtitle sent at %u ms (%u ms after the ChosenLine)", sent,
@@ -405,6 +432,7 @@ namespace
             enum class Step { Idle, Rendering, Saying, Answering };
             Step m_step = Step::Idle;
             uint32_t m_npc;
+            Answer m_answer;
             uint32_t m_next = 0, m_since = 0, m_sentAt = 0, m_answerAt = 0, m_stopAt = 0, m_lengthMs = 0;
             uint32_t m_render = 0;
             unsigned m_turn = 0;
@@ -831,7 +859,8 @@ namespace
             "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n"
             "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too\n"
             "  talk [talknpc=<ref id>]: every 15 s a chosen dialogue line (short and long by turns) and its answer,\n"
-            "      as a player talking (to that NPC) sends them; logs the ticks and the chosen lines it gets\n");
+            "      as a player talking (to that NPC) sends them; logs the ticks and the chosen lines it gets;\n"
+            "      talkline=<topic>,<info>,<response>,<text> answers with that line of the game (said with its voice)\n");
         return 1;
     }
 }
@@ -854,6 +883,7 @@ int main(int argc, char** argv)
     bool armShow = false, armMirror = false, sneakCycle = false;
     bool talking = false;
     uint32_t talkNpc = 0;
+    talk::Answer talkAnswer;
     const char* saveLooksTo = nullptr;
     const char* looksFrom = nullptr;
     const char* recordTo = nullptr;
@@ -911,6 +941,11 @@ int main(int argc, char** argv)
             talking = true;
         else if (std::strncmp(argv[i], "talknpc=", 8) == 0)
             talkNpc = std::strtoul(argv[i] + 8, nullptr, 16);
+        else if (std::strncmp(argv[i], "talkline=", 9) == 0)
+        {
+            if (!talkAnswer.Parse(argv[i] + 9))
+                return Usage();
+        }
         else if (std::strncmp(argv[i], "record=", 7) == 0)
             recordTo = argv[i] + 7;
         else if (std::strncmp(argv[i], "replay=", 7) == 0)
@@ -983,7 +1018,7 @@ int main(int argc, char** argv)
     Walker walker(still, startFar, armShow || armMirror, sneakCycle);
     arms::Show armShowing;
     arms::Mirror armMirroring;
-    talk::Show talkShow(talkNpc);
+    talk::Show talkShow(talkNpc, talkAnswer);
     FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal, npcSeat);
     uint32_t nextHit = 0;
     uint32_t nextAttack = 0, attacks = 0;

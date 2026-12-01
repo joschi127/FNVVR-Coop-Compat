@@ -192,7 +192,10 @@ sent`, `our line rendered`, `our speech started`, `held click re-issued` (or `he
 `ChosenLine from ... received`, `...'s line started here` (with what was skipped) and `the answer in ...'s
 conversation arrived`. Comparing both PCs' logs shows how well they are in step. `fakefriend ... talk
 [talknpc=<ref id>]` plays the chooser's side every 15 s (a short and a long line, then the answer as a subtitle) and
-logs its ticks; on the same PC as the game, the two logs give the timing exactly. The chooser's side (the held click)
+logs its ticks; on the same PC as the game, the two logs give the timing exactly. Without more, the answer is a
+made-up text with no voice; `talkline=<topic>,<info>,<response>,<text>` sends a real line of the game instead (form ids
+as a host log shows them, e.g. Easy Pete's greeting `talkline=000000C8,00104C60,1,Howdy. What can Easy Pete do for
+you?`), and the game says it with its voice. The chooser's side (the held click)
 needs a real conversation in the game.
 
 Test state: built 2026-11-30, not yet tested in game (unit tests for the message, the line cleaning and the rate
