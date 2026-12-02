@@ -1129,7 +1129,8 @@ namespace
             s.weight = show ? std::fmin(1.0f, s.weight + step) : std::fmax(0.0f, s.weight - step);
             if (ref)
                 game::SetCharacterArms(ref, s.pose, s.weight, known && (pose.flags & coop::Pose::kWeaponOut),
-                                       known && (pose.flags & coop::Pose::kSneaking));
+                                       known && (pose.flags & coop::Pose::kSneaking),
+                                       static_cast<float>(g_config.armSyncHandForward));
         }
     }
 

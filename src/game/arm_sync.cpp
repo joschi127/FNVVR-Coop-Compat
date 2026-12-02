@@ -44,6 +44,7 @@ namespace game
         constexpr float kMostCrouchShift = 80.0f;    // hands lowered at most this far for a crouch (game units)
         constexpr float kMostCrouchForward = 50.0f;  // hands moved forward at most this far for a crouch (game units)
         constexpr float kHeadBoneForward = 4.5f;     // the head bone in front of the feet while standing, until learned
+        constexpr float kMostHeadAlign = 30.0f;      // hands moved forward or back at most this far to the head bone
         constexpr float kMostLookYaw = 1.31f;        // 75 degrees each way from the body
         constexpr float kMostLookPitch = 1.05f;      // 60 degrees up or down
 
@@ -79,6 +80,12 @@ namespace game
             // body and its shoulders forward, so the hands go forward by as much as the head bone did
             bool hasHeadForward = false;
             float headForward = 0;
+            // How far the head bone is in front of the sent head (the sender's eyes), learned while the character
+            // stands: the hands go forward by as much, so that hands beside the sender's head are beside the
+            // character's head too (they were about 12 cm behind it, standing and crouched, headset session h23)
+            bool hasHeadAlign = false;
+            float headAlign = 0;
+            float handForward = 0;  // ArmSyncHandForward, game units
             float lastShift = 0;
             std::array<Turned, kTurnedCount> turned{};
         };
@@ -187,15 +194,18 @@ namespace game
         // and forward (y) as far as the crouch leans its head and shoulders forward. While the character stands,
         // nothing (and the sent head's height over the head bone and the head bone's place in front of the feet are
         // learned); while it sneaks, the sent head is put back where the head bone is now. Game units, body frame.
+        // FNVVR-Coop-Compat: and in any stance, forward or back by the learned distance from the sent head to the head
+        // bone (headAlign), plus handForward from the INI (ArmSyncHandForward).
         struct Crouch { float down = 0, forward = 0; };
 
-        Crouch CrouchShift(Slot& s, const BodyFrame& body)
+        Crouch CrouchShift(Slot& s, const BodyFrame& body, float handForward)
         {
             char* head = s.bones[kHead];
             if (!head || !(s.pose.valid & ArmPose::kHead))
                 return {};
             V3 bone = body.DirToBody(WorldPos(head) - body.origin);
             float measured = s.pose.head.z - bone.z;
+            Crouch c;
             if (!s.sneaking)
             {
                 if (s.weight >= 1)
@@ -204,14 +214,20 @@ namespace game
                     s.hasEyeOffset = true;
                     s.headForward = s.hasHeadForward ? s.headForward + (bone.y - s.headForward) * kEyeOffsetLearn : bone.y;
                     s.hasHeadForward = true;
+                    float align = bone.y - s.pose.head.y;
+                    s.headAlign = s.hasHeadAlign ? s.headAlign + (align - s.headAlign) * kEyeOffsetLearn : align;
+                    s.hasHeadAlign = true;
                 }
-                return {};
             }
-            float eye = s.hasEyeOffset ? s.eyeOffset : kEyeAboveHeadBone;
-            Crouch c;
-            c.down = std::fmax(-kMostCrouchShift, std::fmin(0.0f, bone.z + eye - s.pose.head.z));
-            float standing = s.hasHeadForward ? s.headForward : kHeadBoneForward;
-            c.forward = std::fmax(0.0f, std::fmin(kMostCrouchForward, bone.y - standing));
+            else
+            {
+                float eye = s.hasEyeOffset ? s.eyeOffset : kEyeAboveHeadBone;
+                c.down = std::fmax(-kMostCrouchShift, std::fmin(0.0f, bone.z + eye - s.pose.head.z));
+                float standing = s.hasHeadForward ? s.headForward : kHeadBoneForward;
+                c.forward = std::fmax(0.0f, std::fmin(kMostCrouchForward, bone.y - standing));
+            }
+            float align = s.hasHeadAlign ? std::fmax(-kMostHeadAlign, std::fmin(kMostHeadAlign, s.headAlign)) : 0.0f;
+            c.forward += align + handForward;
             return c;
         }
 
@@ -299,12 +315,12 @@ namespace game
             FindBones(static_cast<char*>(root), s.bones, 0);
             BodyFrame body = BodyFrame::Of({actor->posX, actor->posY, actor->posZ}, actor->rotZ);
             float pitch = actor->rotX;
-            Crouch shift = CrouchShift(s, body);
+            Crouch shift = CrouchShift(s, body, s.handForward);
             if ((shift.down < -1) != (s.lastShift < -1))
                 LOG_DEBUG("Arm sync: %08X's hands %s (%.0f down, %.0f forward; head bone learned %s, %.1f under the eye, "
-                          "%.1f in front)", actor->refID,
+                          "%.1f in front, %.1f in front of the sent head)", actor->refID,
                           shift.down < -1 ? "go down with its crouch" : "back at standing height", shift.down,
-                          shift.forward, s.hasEyeOffset ? "yes" : "no", s.eyeOffset, s.headForward);
+                          shift.forward, s.hasEyeOffset ? "yes" : "no", s.eyeOffset, s.headForward, s.headAlign);
             s.lastShift = shift.down;
             if (s.pose.valid & ArmPose::kLeft)
                 MoveArm(s, body, ArmPose::kLeftHand, pitch, shift);
@@ -450,7 +466,8 @@ namespace game
         return out.valid != 0;
     }
 
-    void SetCharacterArms(TESObjectREFR* ref, const ArmPose& pose, float weight, bool weaponOut, bool sneaking)
+    void SetCharacterArms(TESObjectREFR* ref, const ArmPose& pose, float weight, bool weaponOut, bool sneaking,
+                          float handForward)
     {
         if (!ref)
             return;
@@ -493,6 +510,7 @@ namespace game
             slot->weight = weight > 1 ? 1 : weight;
             slot->weaponOut = weaponOut;
             slot->sneaking = sneaking;
+            slot->handForward = handForward;
         }
         bool any = false;
         for (const Slot& s : g_slots)

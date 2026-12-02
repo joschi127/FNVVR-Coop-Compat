@@ -98,10 +98,16 @@ character forward, so that a stretched arm looks stretched.
 | `ArmSync` | 1 | 0: neither send this player's arms nor take others' (from the next join) |
 | `ArmSyncRange` | 3000 | Arms and heads move only on characters closer than this, game units |
 | `ArmSyncBodyTurn` | 60 | Degrees (10 to 75) the VR player's head turns against their character's body before the body turns along |
+| `ArmSyncHandForward` | 0 | Other players' hands moved forward (+) or back (-) on their characters, game units (-30 to 30), on top of the automatic alignment to the head |
 
 The VR player's character keeps its body still while the head turns (FNVVR turns the game's heading with the head);
 the body follows once the head turns farther than `ArmSyncBodyTurn`, and faces the look while walking. Only while
 someone takes the arms; otherwise the character faces the look as without this build.
+
+The hands are placed relative to the head: while a character stands, the distance from the sent head (the sender's
+eyes) to the character's head bone, forward or back, is learned, and the hands go forward or back by as much in any
+stance. Before, hands held beside the head were about 12 cm behind the character's head, standing and crouched
+(headset session h23).
 
 To check it alone: `fakefriend ... arms` stands facing you and shows a series of named poses (its log says which,
 "Arms: now pointing to his left with the left hand"); `fakefriend ... mirror` sends your own arms back as a mirror
