@@ -123,7 +123,13 @@ namespace
     private:
         coop::Pose Start(coop::Pose them) const
         {
-            if (m_facing)
+            // FNVVR-Coop-Compat: standing still, it sends no moves; the other player's moves at the start (walking,
+            // turning: in VR nearly always) were kept, so the other game kept steering its character about its place
+            // and it twitched between walking and standing (about 17 leg changes a second, wherever they went)
+            if (m_still || m_facing)
+                them.moves = 0;
+            // ... and also a couple of steps in front of the other player, facing them, not on their very spot
+            if (m_facing || (m_still && !m_far))
             {
                 them.x += 150 * std::sin(them.heading);
                 them.y += 150 * std::cos(them.heading);
@@ -854,6 +860,7 @@ namespace
             "      [npc=<ref id> [npcsit=<x>,<y>,<z>[,<heading degrees>]]]\n"
             "      npcsit: that NPC stands 150 units beside the place for 20 s, then sits there for 40 s, and again\n"
             "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n"
+            "  still: stands a couple of steps in front of the other player, facing them (far: 2500 units ahead)\n"
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
             "      player's arms back, as a mirror image)\n"
             "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n"
