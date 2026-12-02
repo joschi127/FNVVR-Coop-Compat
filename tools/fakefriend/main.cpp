@@ -48,8 +48,11 @@ namespace
     public:
         // facing (FNVVR-Coop-Compat, arm sync): stand still a couple of steps in front of the other player, facing them
         // sneakCycle: standing still, it takes turns standing and sneaking
-        Walker(bool still, bool startFar, bool facing = false, bool sneakCycle = false)
-            : m_still(still || facing || sneakCycle), m_far(startFar), m_facing(facing), m_sneakCycle(sneakCycle) {}
+        // followSneak (mirror): standing still, it sneaks while the other player sneaks, as the other player's character
+        // does in a real game (with sneakCycle as well: while either says so)
+        Walker(bool still, bool startFar, bool facing = false, bool sneakCycle = false, bool followSneak = false)
+            : m_still(still || facing || sneakCycle), m_far(startFar), m_facing(facing), m_sneakCycle(sneakCycle),
+              m_followSneak(followSneak) {}
 
         void Update(coop::Coop& coop, uint32_t now)
         {
@@ -65,14 +68,17 @@ namespace
                     LOG_INFO("Standing still at (%.0f, %.0f, %.0f)", them.x, them.y, them.z);
                 }
                 coop::Pose pose = m_start;
-                if (m_sneakCycle)
+                if (m_sneakCycle || m_followSneak)
                 {
                     // 12 s standing, then 12 s sneaking, so the other player sees both (arm sync while crouched)
-                    bool sneaking = (now / 12000) % 2 == 1;
+                    bool cycle = m_sneakCycle && (now / 12000) % 2 == 1;
+                    bool follow = m_followSneak && (them.flags & coop::Pose::kSneaking);
+                    bool sneaking = cycle || follow;
                     if (sneaking != m_sneaking)
                     {
                         m_sneaking = sneaking;
-                        LOG_INFO("Sneak: now %s", sneaking ? "sneaking" : "standing");
+                        LOG_INFO("Sneak: now %s%s", sneaking ? "sneaking" : "standing",
+                                 follow ? " (as the other player)" : "");
                     }
                     if (sneaking)
                         pose.flags |= coop::Pose::kSneaking;
@@ -160,6 +166,7 @@ namespace
         bool m_far;
         bool m_facing = false;
         bool m_sneakCycle = false;
+        bool m_followSneak = false;
         bool m_sneaking = false;
         coop::Pose m_start;
         bool m_hasStart = false;
@@ -864,7 +871,8 @@ namespace
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
             "      player's arms back, as a mirror image)\n"
             "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n"
-            "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too\n"
+            "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too (mirror\n"
+            "      also sneaks while the other player sneaks)\n"
             "  talk [talknpc=<ref id>]: every 15 s a chosen dialogue line (short and long by turns) and its answer,\n"
             "      as a player talking (to that NPC) sends them; logs the ticks and the chosen lines it gets;\n"
             "      talkline=<topic>,<info>,<response>,<text> answers with that line of the game (said with its voice)\n");
@@ -1022,7 +1030,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    Walker walker(still, startFar, armShow || armMirror, sneakCycle);
+    Walker walker(still, startFar, armShow || armMirror, sneakCycle, armMirror);
     arms::Show armShowing;
     arms::Mirror armMirroring;
     talk::Show talkShow(talkNpc, talkAnswer);

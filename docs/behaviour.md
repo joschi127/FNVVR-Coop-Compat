@@ -91,7 +91,9 @@ with its export `FNVVR_BodyPose` on the VR player's PC and this build on the PCs
 original New Vegas Co-op ignores it). The arms blend back to the animation while the character is down, sits, plays
 an animation of its own, or is far away. While the character sneaks, the hands go down with its crouch, so that they stay at its
 body (the VR player usually stands taller than the crouched character), and forward as far as the crouch leans the
-character forward, so that a stretched arm looks stretched.
+character forward, so that a stretched arm looks stretched. Sneaking with the sneak button (seated, say), the game lowers the VR player's camera, and with it the head and hands
+they send, often further than the character crouches: the hands then go up by as much, so that they stay at the
+crouched character's head as well.
 
 | Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
 |---|---|---|

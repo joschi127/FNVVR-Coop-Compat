@@ -42,6 +42,7 @@ namespace game
         constexpr float kEyeAboveHeadBone = 6.0f;    // sent head over the head bone until it is learned (game units)
         constexpr float kEyeOffsetLearn = 0.02f;     // share of each standing frame's measurement learned
         constexpr float kMostCrouchShift = 80.0f;    // hands lowered at most this far for a crouch (game units)
+        constexpr float kMostCrouchRaise = 80.0f;    // and raised at most this far (game units)
         constexpr float kMostCrouchForward = 50.0f;  // hands moved forward at most this far for a crouch (game units)
         constexpr float kHeadBoneForward = 4.5f;     // the head bone in front of the feet while standing, until learned
         constexpr float kMostHeadAlign = 30.0f;      // hands moved forward or back at most this far to the head bone
@@ -222,7 +223,10 @@ namespace game
             else
             {
                 float eye = s.hasEyeOffset ? s.eyeOffset : kEyeAboveHeadBone;
-                c.down = std::fmax(-kMostCrouchShift, std::fmin(0.0f, bone.z + eye - s.pose.head.z));
+                // FNVVR-Coop-Compat: also up, when the sent head is lower than the crouched head bone: sneaking with
+                // the sneak button, the game lowers the sender's camera, and with it the sent head and hands, further
+                // than the character's crouch lowers its head bone
+                c.down = std::fmax(-kMostCrouchShift, std::fmin(kMostCrouchRaise, bone.z + eye - s.pose.head.z));
                 float standing = s.hasHeadForward ? s.headForward : kHeadBoneForward;
                 c.forward = std::fmax(0.0f, std::fmin(kMostCrouchForward, bone.y - standing));
             }
@@ -316,10 +320,12 @@ namespace game
             BodyFrame body = BodyFrame::Of({actor->posX, actor->posY, actor->posZ}, actor->rotZ);
             float pitch = actor->rotX;
             Crouch shift = CrouchShift(s, body, s.handForward);
-            if ((shift.down < -1) != (s.lastShift < -1))
+            if ((std::fabs(shift.down) > 1) != (std::fabs(s.lastShift) > 1))
                 LOG_DEBUG("Arm sync: %08X's hands %s (%.0f down, %.0f forward; head bone learned %s, %.1f under the eye, "
                           "%.1f in front, %.1f in front of the sent head)", actor->refID,
-                          shift.down < -1 ? "go down with its crouch" : "back at standing height", shift.down,
+                          shift.down < -1 ? "go down with its crouch"
+                          : shift.down > 1 ? "go up with its crouch (the sent head is lower)" : "back at standing height",
+                          shift.down,
                           shift.forward, s.hasEyeOffset ? "yes" : "no", s.eyeOffset, s.headForward, s.headAlign);
             s.lastShift = shift.down;
             if (s.pose.valid & ArmPose::kLeft)
