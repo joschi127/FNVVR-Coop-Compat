@@ -312,3 +312,10 @@ run it: when the host saves, they get their linked copy `Co-op - <host> - Autosa
 The settings are not in the MCM menu; they are written into the file when it is first made, otherwise add them by
 hand. If the game does not report the save (it refused), the next try is a full interval later. Test state: built
 2026-11-30, not yet tested in game.
+
+## Catching up with a faster player
+
+A player's copy on the other machines runs at up to 135 % speed in the original co-op mod when it falls behind. FNVVR
+lets a VR player sprint at 1.45 times the run speed (`d3d9.vrSprint`, default speed `d3d9.vrSprintSpeed = 1.45`), so
+the upper limit is now 150 %: the copy of a sprinting player keeps up instead of falling further behind for the whole
+sprint. The lower limit (75 %) and the steps are unchanged. Test state: built 2026-12-22, not yet tested in game.
