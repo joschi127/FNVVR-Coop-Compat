@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods; sitting in the furniture near a place.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods (name plates also the health share); sitting in the furniture near a place.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -793,6 +793,7 @@ namespace game
                 "    else\n"
                 "      SetUIFloat \"" + path + "/systemcolor\" 1\n"
                 "    endif\n" : std::string();
+            // FNVVR-Coop-Compat: name plates take the friend's health share as well (user7, 0 to 1, -1 not known)
             Script* script = Compile(mark ? "friend marker in the world" : "chat above in the world",
                 "string_var sText\n"
                 "float fX\n"
@@ -800,15 +801,16 @@ namespace game
                 "float fZ\n"
                 "int iOn\n"
                 "int iText\n"
-                "int iRed\n"
-                "Begin Function {sText, fX, fY, fZ, iOn, iText, iRed}\n"
+                "int iRed\n" + std::string(mark ? "float fHealth\n" : "") +
+                "Begin Function {sText, fX, fY, fZ, iOn, iText, iRed" + (mark ? ", fHealth" : "") + "}\n"
                 "  if iText\n"
                 "    SetUIStringEx \"" + path + "/string\" \"" + text + "\" sText\n" + colour +
                 "  endif\n"
                 "  if iOn\n"
                 "    SetUIFloat \"" + path + "/user2\" fX\n"
                 "    SetUIFloat \"" + path + "/user3\" fY\n"
-                "    SetUIFloat \"" + path + "/user4\" fZ\n"
+                "    SetUIFloat \"" + path + "/user4\" fZ\n" +
+                (mark ? "    SetUIFloat \"" + path + "/user7\" fHealth\n" : std::string()) +
                 "  endif\n"
                 "  SetUIFloat \"" + path + "/user5\" iOn\n"
                 "End\n");

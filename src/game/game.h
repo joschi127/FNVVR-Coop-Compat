@@ -299,6 +299,7 @@ namespace game
         TESObjectREFR* who = nullptr;
         std::string text;
         bool downed = false;
+        float health = -1;  // FNVVR-Coop-Compat: current / max health, 0 to 1; -1 not known (tile trait user7)
     };
     void ShowFriendMarkers(const std::vector<FriendMark>& friends);
     void ShowReviveBar(const std::string& text);

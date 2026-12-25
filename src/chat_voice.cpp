@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): friend marks carry the friend's health share.
 
 #include "nvse/PluginAPI.h"
 #include "config.h"
@@ -129,15 +130,17 @@
             TESObjectREFR* who = g_standIns.Character(id);
             if (!who || g_cutscene || (!g_config.friendMarkers && !remote.Downed()))
                 continue;
+            // FNVVR-Coop-Compat: the friend's health share for VR mods (tile trait user7, docs/behaviour.md)
+            float health = coop::HealthShare(remote.health, remote.maxHealth);
             if (!remote.Downed())
             {
-                friends.push_back({who, g_coop.NameOf(id), false});
+                friends.push_back({who, g_coop.NameOf(id), false, health});
                 continue;
             }
             uint32_t gone = now - s_downedSince[id];
             uint32_t left = gone < coop::kBleedOutMs ? (coop::kBleedOutMs - gone + 999) / 1000 : 0;
             friends.push_back({who, g_coop.NameOf(id) + (dragged ? std::string("\nDOWNED, dragged") :
-                "\nDOWNED " + std::to_string(left) + "s"), true});
+                "\nDOWNED " + std::to_string(left) + "s"), true, health});
         }
         if (!g_coop.InGame())
             s_downedSince.clear();

@@ -1,8 +1,9 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): tests for gamepad controls and prompt names,
-// and for arm sync, weather sync and the timed autosave.
+// and for arm sync, weather sync, the timed autosave and the health share.
 
 #include "coop/coop.h"
+#include <limits>
 #include "coop/arm_pose.h"
 #include "coop/autosave_timer.h"
 #include "coop/saves.h"
@@ -7186,4 +7187,18 @@ TEST(seat_follow_sits_near_the_seat_and_steers_otherwise)
     CHECK(wrap.Step(true, 0, 0, 5) == coop::SeatDo::Leave);
     CHECK(wrap.Step(true, 0, 0, 0xFFFFFFFFu - 10 + coop::kSeatSettleMs) == coop::SeatDo::Hold);
     CHECK(wrap.Step(true, 0, 0, coop::kSeatTryEveryMs) == coop::SeatDo::Sit);
+}
+
+// FNVVR-Coop-Compat: a friend's health share for VR mods (name plate tile trait user7)
+TEST(health_share)
+{
+    CHECK(coop::HealthShare(0, 0) == -1);                 // no health from the friend yet
+    CHECK(coop::HealthShare(50, -1) == -1);
+    CHECK(coop::HealthShare(50, 100) == 0.5f);
+    CHECK(coop::HealthShare(100, 100) == 1);
+    CHECK(coop::HealthShare(130, 100) == 1);              // above max (a buff) stays 1
+    CHECK(coop::HealthShare(0, 100) == 0);                // down
+    CHECK(coop::HealthShare(-20, 100) == 0);
+    float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(coop::HealthShare(nan, 100) == -1);
 }

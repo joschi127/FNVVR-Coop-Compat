@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
-// read aloud (ChosenLine).
+// read aloud (ChosenLine); HealthShare for name plates.
 
 #pragma once
 
@@ -85,6 +85,14 @@ namespace coop
     bool Within(const Pose& a, const Pose& b, float distance);
 
     inline bool IsDowned(float health, float maxHealth) { return maxHealth > 0 && health <= 0; }
+    // FNVVR-Coop-Compat: health / max health, 0 to 1; -1 while not known (no max health yet)
+    inline float HealthShare(float health, float maxHealth)
+    {
+        if (!(maxHealth > 0) || health != health)
+            return -1;
+        float share = health / maxHealth;
+        return share < 0 ? 0 : share > 1 ? 1 : share;
+    }
 
     enum class Role { None, Host, Friend };
     enum class FriendState { Connecting, WaitingForWelcome, FixingMods, Joined, Rejected, Disconnected };

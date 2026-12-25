@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods; SitNear (NPCs that sit on the host).
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host).
 
 #include "game/game.h"
 #include "game/internal.h"
@@ -2877,7 +2877,7 @@ namespace game
                 std::string xml = "<text name=\"NVCoopMark" + std::to_string(slot) + "\"><visible>0</visible>"
                     "<user0>0.5</user0><user1>0.5</user1>"
                     // FNVVR-Coop-Compat: the place in the world for VR mods, marked as a person's (docs/behaviour.md)
-                    "<user2>0</user2><user3>0</user3><user4>0</user4><user5>0</user5><user6>1</user6>"
+                    "<user2>0</user2><user3>0</user3><user4>0</user4><user5>0</user5><user6>1</user6><user7>-1</user7>"
                     "<x><copy src=\"screen()\" trait=\"width\"/><mul src=\"me()\" trait=\"user0\"/></x>"
                     "<y><copy src=\"screen()\" trait=\"height\"/><mul src=\"me()\" trait=\"user1\"/><sub>75</sub></y>"
                     "<font>2</font><justify>&center;</justify><wrapwidth>400</wrapwidth>"
@@ -3489,7 +3489,9 @@ namespace game
         // hold the anchor (name plates 150 above the character as on the flat screen, chat 125), user5 = 1 while it should be shown,
         // also off the flat screen. The game itself reads none of these; a VR mod (FNVVR) draws the tile at that
         // place in each eye instead of where the flat camera puts it. See docs/behaviour.md.
-        struct WorldAnchor { uint32_t who = 0; std::string text; bool red = false, on = false; float x = 0, y = 0, z = 0; };
+        // FNVVR-Coop-Compat: name plates also carry the friend's health share in user7 (0 to 1, -1 not known)
+        struct WorldAnchor { uint32_t who = 0; std::string text; bool red = false, on = false; float x = 0, y = 0, z = 0;
+            float health = -1; };
         WorldAnchor g_markAnchors[kMarkSlots];
         WorldAnchor g_aboveAnchors[kChatAboveSlots];
         // Name plates 150 above the character as on the flat screen; chat lower, as the flat screen puts it
@@ -3497,6 +3499,8 @@ namespace game
         constexpr float kMarkHeight = 150.0f;
         constexpr float kChatHeight = 125.0f;
         constexpr float kAnchorMoved = 1.0f;
+        constexpr float kHealthChanged = 0.005f;
+        constexpr float kNoHealth = -2.0f;  // a tile without user7 (chat above heads)
 
         // In the player's place: the same interior, or both outside in the same world
         bool InPlayersPlace(const TESObjectREFR* who)
@@ -3511,7 +3515,7 @@ namespace game
         }
 
         void UpdateWorldAnchor(Script* script, WorldAnchor& a, const TESObjectREFR* who, bool on, const std::string& text,
-            bool red, float height)
+            bool red, float height, float health = kNoHealth)
         {
             if (!script || !Player())
                 return;
@@ -3520,12 +3524,22 @@ namespace game
             bool newText = on && (!a.on || a.who != who->refID || a.text != text || a.red != red);
             bool moved = on && (std::fabs(x - a.x) > kAnchorMoved || std::fabs(y - a.y) > kAnchorMoved ||
                 std::fabs(z - a.z) > kAnchorMoved);
-            if (on == a.on && !newText && !moved)
+            bool withHealth = health != kNoHealth;
+            bool healthChanged = on && withHealth && (!a.on || std::fabs(health - a.health) >= kHealthChanged ||
+                (health < 0) != (a.health < 0));
+            if (on == a.on && !newText && !moved && !healthChanged)
                 return;
-            g_scripts->CallFunction(script, Player(), nullptr, nullptr, 7, text.empty() ? " " : text.c_str(),
-                *reinterpret_cast<uint32_t*>(&x), *reinterpret_cast<uint32_t*>(&y), *reinterpret_cast<uint32_t*>(&z),
-                static_cast<uint32_t>(on ? 1 : 0), static_cast<uint32_t>(newText ? 1 : 0), static_cast<uint32_t>(red ? 1 : 0));
-            a = on ? WorldAnchor{who->refID, text, red, true, x, y, z} : WorldAnchor{};
+            if (withHealth)
+                g_scripts->CallFunction(script, Player(), nullptr, nullptr, 8, text.empty() ? " " : text.c_str(),
+                    *reinterpret_cast<uint32_t*>(&x), *reinterpret_cast<uint32_t*>(&y), *reinterpret_cast<uint32_t*>(&z),
+                    static_cast<uint32_t>(on ? 1 : 0), static_cast<uint32_t>(newText ? 1 : 0),
+                    static_cast<uint32_t>(red ? 1 : 0), *reinterpret_cast<uint32_t*>(&health));
+            else
+                g_scripts->CallFunction(script, Player(), nullptr, nullptr, 7, text.empty() ? " " : text.c_str(),
+                    *reinterpret_cast<uint32_t*>(&x), *reinterpret_cast<uint32_t*>(&y), *reinterpret_cast<uint32_t*>(&z),
+                    static_cast<uint32_t>(on ? 1 : 0), static_cast<uint32_t>(newText ? 1 : 0),
+                    static_cast<uint32_t>(red ? 1 : 0));
+            a = on ? WorldAnchor{who->refID, text, red, true, x, y, z, withHealth ? health : -1} : WorldAnchor{};
         }
     }
 
@@ -3540,7 +3554,8 @@ namespace game
             if (who || g_markAnchors[slot].on)
             {
                 MakeChatHud();
-                UpdateWorldAnchor(g_markWorld[slot], g_markAnchors[slot], who, who != nullptr, name, downed, kMarkHeight);
+                UpdateWorldAnchor(g_markWorld[slot], g_markAnchors[slot], who, who != nullptr, name, downed, kMarkHeight,
+                    who ? friends[slot].health : -1);
             }
             float x = 0, y = 0;
             bool show = false;

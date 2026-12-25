@@ -57,7 +57,9 @@ the third-person view was locked, kept in saves. Tested.
 - **What:** the name plates over friends (`NVCoopMark0..3`, also "DOWNED") and the chat above heads
   (`NVCoopAbove0..4`) also carry their place in the world: the tile traits `user2` to `user4` hold the anchor
   (name plates 150 units above the character as on the flat screen, chat 125, below the name as on the flat screen), `user5` is 1 while it should be shown, `user6` = 1 marks
-  a name plate as a person's. Text and colour are set as well. This is written also while the friend is off the
+  a name plate as a person's, and on name plates `user7` holds that friend's health, current / max health from 0 to
+  1 (`-1` until their health is known; fnvvr.17), so that FNVVR can show it (a small bar at the plate and at the
+  friend's compass mark). Text and colour are set as well. This is written also while the friend is off the
   flat screen, but only in the player's place (same interior, or both outside in the same world). Name plates have
   no distance limit (FNVVR keeps far ones at 20 m in the friend's direction), chat above heads the flat 3500 units.
 - **Why:** the flat game projects the plate with the flat camera; in VR that puts it beside the friend and without
@@ -66,9 +68,11 @@ the third-person view was locked, kept in saves. Tested.
   [docs/hud-world-tiles.md](https://github.com/joschi127/FNVVR/blob/coop-compat/docs/hud-world-tiles.md); FNVVR
   [ADR 0003](https://github.com/joschi127/FNVVR/blob/coop-compat/docs/adr/0003-coop-markers-in-vr.md).
 - **Flat game:** unchanged; the game itself does not read these traits. A script call is made only when a plate
-  appears, disappears, changes its text or moves by more than one unit.
+  appears, disappears, changes its text, moves by more than one unit or its health changes by half a percent (the
+  friend's health arrives at most 5 times a second, `PlayerHealth`; no protocol change).
 - **Settings:** none (the flat plates still follow `bFriendMarkers`).
-- **Test state:** not yet tested in game.
+- **Test state:** the place in the world in FNVVR's runs and headset sessions; `user7` in FNVVR's emulator with
+  `fakefriend host ... heal` (health 60 of 100: `user7` 0.6), run c116.
 
 ## Talking with a VR gesture
 
