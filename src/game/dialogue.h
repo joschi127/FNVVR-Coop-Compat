@@ -105,6 +105,12 @@ namespace game
         Sound m_heard;
         uint32_t m_heardSpeaker = 0;
         std::string m_heardText;
+        // FNVVR-Coop-Compat: the game's subtitles are logged as they change for a while after another player's line
+        uint32_t m_watchSubtitlesUntil = 0;
+        // FNVVR-Coop-Compat: a line said without a game subtitle: its text, and until when a late one is ended
+        std::string m_quietText;
+        uint32_t m_quietUntil = 0;
+        std::string m_watchedSubtitles;
         uint32_t m_linesSent = 0, m_linesRun = 0, m_linesSkipped = 0, m_closedCount = 0, m_nextLog = 0;
         uint32_t m_subtitlesSent = 0, m_subtitlesShown = 0, m_subtitlesFar = 0, m_linesSaid = 0, m_stops = 0;
         // FNVVR-Coop-Compat: chosen dialogue lines read aloud. Ours: the held click, its line's speech and when the

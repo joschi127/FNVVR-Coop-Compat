@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a line said without a subtitle keeps
+// the game's subtitle away until its voice plays.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -55,6 +57,29 @@ namespace game
         std::vector<Said> g_said;
         constexpr uint32_t kSaidMs = 120000;
         uintptr_t g_pickLine = 0;
+
+        // FNVVR-Coop-Compat: a line said without a subtitle. The game adds a said line's subtitle when its voice starts,
+        // about 0.7 s after the say (run c116), and reads the subtitle setting then; so the general subtitle setting
+        // stays off until the voice has played a while (QuietSubtitlesFrame), not only during the say.
+        struct QuietSubtitles
+        {
+            bool on = false;
+            uint8_t was = 0;
+            uint32_t since = 0, speaker = 0, playingAt = 0;
+        };
+        QuietSubtitles g_quiet;
+        constexpr uint32_t kQuietMinMs = 1500, kQuietAfterVoiceMs = 500, kQuietMostMs = 4000;
+
+        uint8_t* GeneralSubtitles() { return reinterpret_cast<uint8_t*>(addr::kSettingGeneralSubtitles + 4); }
+
+        void EndQuiet(const char* why)
+        {
+            if (!g_quiet.on)
+                return;
+            *GeneralSubtitles() = g_quiet.was;
+            LOG_DEBUG("Dialogue: subtitles back on (%s, %u ms after the line)", why, GetTickCount() - g_quiet.since);
+            g_quiet = {};
+        }
 
         bool IsArmed(const void* topic, const void* speaker)
         {
@@ -420,17 +445,57 @@ namespace game
         g_armed = Armed{topic, info, speaker, response, now + kArmedMs};
         using SayFn = void(__thiscall*)(void*, TESObjectREFR*, TESForm*, uint8_t, uint8_t, uint8_t, uint8_t);
         SayFn say = reinterpret_cast<SayFn>((*reinterpret_cast<void***>(process))[addr::kProcessSaySlot]);
-        auto* general = reinterpret_cast<uint8_t*>(addr::kSettingGeneralSubtitles + 4);
+        auto* general = GeneralSubtitles();
         const auto* dialogue = reinterpret_cast<const uint8_t*>(addr::kSettingDialogueSubtitles + 4);
+        EndQuiet("another line");
         uint8_t was = *general;
         *general = subtitle ? *dialogue : 0;
+        std::string before = GameSubtitles();
         say(process, speaker, topic, 0, 0, 1, 1);
-        *general = was;
+        if (subtitle)
+            *general = was;
+        else
+            g_quiet = {true, was, now ? now : 1, speaker->refID, 0};
+        std::string after = GameSubtitles();
+        if (after != before)
+            LOG_DEBUG("Dialogue: the game's subtitles right after saying %08X (subtitle %s): %s", infoId,
+                subtitle ? "wanted" : "not wanted", after.empty() ? "none" : after.c_str());
         std::lock_guard<std::mutex> lock(g_voicesLock);
         auto voice = g_voices.find(speaker->refID);
         if (voice != g_voices.end())
             sound = voice->second;
         return true;
+    }
+
+    void QuietSubtitlesFrame(bool pauseMenu)
+    {
+        if (!g_quiet.on)
+            return;
+        uint32_t now = GetTickCount();
+        if (!g_quiet.playingAt)
+        {
+            Sound voice;
+            {
+                std::lock_guard<std::mutex> lock(g_voicesLock);
+                auto it = g_voices.find(g_quiet.speaker);
+                if (it != g_voices.end())
+                    voice = it->second;
+            }
+            if (IsPlaying(voice))
+                g_quiet.playingAt = now ? now : 1;
+        }
+        uint32_t age = now - g_quiet.since;
+        if (pauseMenu)
+            EndQuiet("the pause menu, where settings are saved, is open");
+        else if (age >= kQuietMostMs)
+            EndQuiet("time");
+        else if (g_quiet.playingAt && age >= kQuietMinMs && now - g_quiet.playingAt >= kQuietAfterVoiceMs)
+            EndQuiet("the voice plays");
+    }
+
+    void EndQuietSubtitles()
+    {
+        EndQuiet("co-op isn't on");
     }
 
     bool StopSpeaking(const TESObjectREFR* speaker)
@@ -454,20 +519,51 @@ namespace game
         return sound.id != 0xFFFFFFFF && reinterpret_cast<bool(__thiscall*)(Sound*)>(addr::kSoundHandleIsPlaying)(&sound);
     }
 
-    void EndSubtitle(const std::string& text)
+    // FNVVR-Coop-Compat: the game's subtitles waiting or on screen (diagnostics for the talk log's hidden subtitles)
+    std::string GameSubtitles()
+    {
+        const char* hud = *reinterpret_cast<const char* const*>(addr::kHudMainMenu);
+        if (!hud)
+            return {};
+        std::string out;
+        auto add = [&](const char* subtitle, const char* mark) {
+            if (!subtitle || !*subtitle)
+                return;
+            out += mark;
+            out.append(subtitle, strnlen(subtitle, 0x103));
+            char left[24];
+            std::snprintf(left, sizeof(left), " (%.1f s)", *reinterpret_cast<const float*>(subtitle +
+                layout::kSubtitleShowFor));
+            out += left;
+        };
+        add(At<const char*>(hud, layout::kHudSubtitleShown), "on screen: ");
+        const char* const* data = At<const char* const*>(hud, layout::kHudSubtitles + 4);
+        uint32_t size = At<uint32_t>(hud, layout::kHudSubtitles + 8);
+        for (uint32_t i = 0; data && i < size && i < 64; ++i)
+            add(data[i], out.empty() ? "waiting: " : "; waiting: ");
+        return out;
+    }
+
+    bool EndSubtitle(const std::string& text)
     {
         const char* hud = *reinterpret_cast<const char* const*>(addr::kHudMainMenu);
         if (!hud || text.empty())
-            return;
+            return false;
+        bool ended = false;  // FNVVR-Coop-Compat: whether one was still to show
         auto end = [&](char* subtitle) {
             if (subtitle && std::strncmp(subtitle, text.c_str(), 0x103) == 0)
-                *reinterpret_cast<float*>(subtitle + layout::kSubtitleShowFor) = 0;
+            {
+                float& showFor = *reinterpret_cast<float*>(subtitle + layout::kSubtitleShowFor);
+                ended = ended || showFor > 0;
+                showFor = 0;
+            }
         };
         end(At<char*>(hud, layout::kHudSubtitleShown));
         char* const* data = At<char* const*>(hud, layout::kHudSubtitles + 4);
         uint32_t size = At<uint32_t>(hud, layout::kHudSubtitles + 8);
         for (uint32_t i = 0; data && i < size && i < 64; ++i)
             end(data[i]);
+        return ended;
     }
 
     void StopSound(Sound& sound)

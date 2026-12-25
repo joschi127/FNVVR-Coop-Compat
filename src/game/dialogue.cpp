@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): new lines that reuse the last line's
-// memory; the reply-first hold of other players' conversations; chosen dialogue lines read aloud.
+// memory; the reply-first hold of other players' conversations; chosen dialogue lines read aloud; no game subtitle for a
+// line the talk log shows (also when the game adds it with the voice, later than the say).
 
 #include "game/dialogue.h"
 
@@ -253,8 +254,14 @@ namespace game
     {
         m_thread = GetCurrentThreadId();
         WatchDialogMenu(now);  // FNVVR-Coop-Compat: chosen dialogue lines read aloud
+        // FNVVR-Coop-Compat: a line the talk log shows gets no game subtitle; the setting goes back on in time
+        constexpr uint32_t kPauseMenu = 1013;
+        QuietSubtitlesFrame(MenuOpen(kPauseMenu));
         if (!m_coop || !m_coop->InGame())
         {
+            EndQuietSubtitles();
+            m_quietText.clear();
+            m_quietUntil = 0;
             HoldDialogClicks(false);
             if (m_own.active)
                 GiveOwnClick("co-op isn't on", now);
@@ -599,9 +606,18 @@ namespace game
                 continue;
             }
             m_heardSpeaker = s.speaker;
+            m_watchSubtitlesUntil = (now + 20000) | 1;
             const char* name = Name(speaker);
             if (s.info && SayLine(speaker, s.topic, s.info, s.response, m_heard, gameSubtitle))
+            {
                 ++m_linesSaid;
+                if (!gameSubtitle)
+                {
+                    constexpr uint32_t kQuietWatchMs = 8000;
+                    m_quietText = s.text;
+                    m_quietUntil = (now + kQuietWatchMs) | 1;
+                }
+            }
             else if (gameSubtitle)
             {
                 m_heardText = *name ? std::string(name) + ": " + s.text : s.text;
@@ -611,6 +627,28 @@ namespace game
             LOG_DEBUG("Dialogue: %s's conversation: %s says \"%s\" (line %08X response %u; sound %08X)",
                 m_coop->NameOf(s.playerId).c_str(), name, s.text.c_str(), s.info, s.response, m_heard.id);
         }
+        // FNVVR-Coop-Compat: should the game's subtitle of a line said without one still come (later than the setting
+        // was kept off), it is ended at once
+        if (m_quietUntil && static_cast<int32_t>(now - m_quietUntil) < 0)
+        {
+            if (EndSubtitle(m_quietText))
+                LOG_INFO("Dialogue: the game's subtitle of \"%s\" came anyway (the talk log shows it); ended",
+                    m_quietText.c_str());
+        }
+        else if (m_quietUntil)
+        {
+            m_quietUntil = 0;
+            m_quietText.clear();
+        }
+        if (m_watchSubtitlesUntil && static_cast<int32_t>(now - m_watchSubtitlesUntil) < 0)
+        {
+            std::string subtitles = GameSubtitles();
+            if (subtitles != m_watchedSubtitles)
+                LOG_DEBUG("Dialogue: the game's subtitles now: %s", subtitles.empty() ? "none" : subtitles.c_str());
+            m_watchedSubtitles = std::move(subtitles);
+        }
+        else
+            m_watchSubtitlesUntil = 0;
         if (!log.on)
             m_talkLog.Clear();
         m_talkLog.Configure(static_cast<size_t>(log.lines), static_cast<uint32_t>(log.seconds) * 1000);

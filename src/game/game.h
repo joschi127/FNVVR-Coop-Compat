@@ -449,7 +449,14 @@ namespace game
     void StopSound(Sound& sound);
     bool StopSpeaking(const TESObjectREFR* speaker);
     bool IsPlaying(Sound& sound);
-    void EndSubtitle(const std::string& text);
+    // true when a subtitle with that text was still to show (FNVVR-Coop-Compat)
+    bool EndSubtitle(const std::string& text);
+    // FNVVR-Coop-Compat: after SayLine without a subtitle the general subtitle setting stays off until the voice plays;
+    // call each frame (puts the setting back in time, at once while the pause menu is open), and when co-op stops
+    void QuietSubtitlesFrame(bool pauseMenu);
+    void EndQuietSubtitles();
+    // FNVVR-Coop-Compat: the game's subtitles on screen and waiting, for the log ("" none)
+    std::string GameSubtitles();
     bool SaidForOthers(const TESObjectREFR* speaker, const void* info);
     struct RadioLineStart
     {
