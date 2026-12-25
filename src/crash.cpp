@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a dump of all threads when the game has stopped for a minute.
 
 #include "crash.h"
 
@@ -253,10 +254,33 @@ namespace
     std::atomic<bool> g_watchFrames{false};
     HANDLE g_gameThread = nullptr;
 
+    // FNVVR-Coop-Compat: a game that has stopped for a minute gets one dump of all its threads per session (the stack
+    // scan alone could not say what the game thread waited for; run f04, a guest stopped after following the host)
+    constexpr DWORD kFreezeDumpMs = 60000;
+    char g_freezeDumpPath[MAX_PATH];
+
+    DWORD WINAPI FreezeDump(void*)
+    {
+        HANDLE file = CreateFileA(g_freezeDumpPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            return LOG_ERROR("Couldn't make the freeze dump file %s (error %lu)", g_freezeDumpPath, GetLastError()), 0;
+        BOOL ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
+            static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo), nullptr,
+            nullptr, nullptr);
+        DWORD error = ok ? 0 : GetLastError();
+        CloseHandle(file);
+        if (ok)
+            LOG_WARN("Freeze dump written: %s (all threads; send it with this log)", g_freezeDumpPath);
+        else
+            LOG_ERROR("Couldn't write the freeze dump %s (error %08lX)", g_freezeDumpPath, error);
+        return 0;
+    }
+
     DWORD WINAPI FreezeWatch(void*)
     {
         int reports = 0;
         bool reported = false;
+        bool freezeDumped = false;
         for (;;)
         {
             Sleep(1000);
@@ -265,6 +289,18 @@ namespace
             {
                 reported = false;
                 continue;
+            }
+            if (since >= kFreezeDumpMs && reported && !freezeDumped)
+            {
+                freezeDumped = true;
+                SYSTEMTIME t;
+                GetLocalTime(&t);
+                std::snprintf(g_freezeDumpPath, sizeof(g_freezeDumpPath), "NVCoop-freeze-%04d%02d%02d-%02d%02d%02d.dmp",
+                    t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+                LOG_WARN("Freeze: the game has stopped for %lu s; writing a dump of all threads",
+                    static_cast<unsigned long>(since / 1000));
+                if (HANDLE writer = CreateThread(nullptr, 256 * 1024, FreezeDump, nullptr, 0, nullptr))
+                    CloseHandle(writer);
             }
             if (reported || reports >= 5)
                 continue;

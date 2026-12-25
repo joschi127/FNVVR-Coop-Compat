@@ -335,3 +335,12 @@ A player's copy on the other machines runs at up to 135 % speed in the original 
 lets a VR player sprint at 1.45 times the run speed (`d3d9.vrSprint`, default speed `d3d9.vrSprintSpeed = 1.45`), so
 the upper limit is now 150 %: the copy of a sprinting player keeps up instead of falling further behind for the whole
 sprint. The lower limit (75 %) and the steps are unchanged. Test state: built 2026-12-22, not yet tested in game.
+
+## A dump when the game stops
+
+New Vegas Co-op logs where the game thread is when the game has stopped for 8 seconds (`Freeze:` and `Freeze stack:`
+lines). When it is still stopped after a minute, this build also writes one dump of all threads per game start,
+`NVCoop-freeze-<date>-<time>.dmp` in the game folder (log "Freeze dump written: ..."), as for a crash. The stack scan
+alone could not tell what the game thread waited for when a guest stopped right after following the host into Primm
+(game for two 2026-12-25: the game thread waited in Havok code, the physics engine, at Windows' Sleep). Test state:
+built 2026-12-26, not tested (needs a game that stops).
