@@ -606,7 +606,6 @@ namespace game
                 continue;
             }
             m_heardSpeaker = s.speaker;
-            m_watchSubtitlesUntil = (now + 20000) | 1;
             const char* name = Name(speaker);
             if (s.info && SayLine(speaker, s.topic, s.info, s.response, m_heard, gameSubtitle))
             {
@@ -640,15 +639,6 @@ namespace game
             m_quietUntil = 0;
             m_quietText.clear();
         }
-        if (m_watchSubtitlesUntil && static_cast<int32_t>(now - m_watchSubtitlesUntil) < 0)
-        {
-            std::string subtitles = GameSubtitles();
-            if (subtitles != m_watchedSubtitles)
-                LOG_DEBUG("Dialogue: the game's subtitles now: %s", subtitles.empty() ? "none" : subtitles.c_str());
-            m_watchedSubtitles = std::move(subtitles);
-        }
-        else
-            m_watchSubtitlesUntil = 0;
         if (!log.on)
             m_talkLog.Clear();
         m_talkLog.Configure(static_cast<size_t>(log.lines), static_cast<uint32_t>(log.seconds) * 1000);

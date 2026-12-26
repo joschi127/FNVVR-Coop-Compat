@@ -147,14 +147,16 @@ and the reply is not held back.
 
 **No game subtitle besides the talk log (fnvvr.17):** a reply with a voice is said by the NPC's copy on this PC, and
 the game adds the subtitle of a said line only when its voice starts, about 0.7 s after the line was asked for, and
-looks at the subtitle setting then (run c116: in the log "the game's subtitles now: waiting: ..." 650 ms after "...
-says ..."). Up to fnvvr.16 the general subtitle setting was switched off only while the line was asked for, so a guest
+looks at the subtitle setting then (run c116, with a diagnostic log of the game's subtitles that was removed again
+afterwards: the subtitle was waiting 650 ms after "... says ..."). Up to fnvvr.16 the general subtitle setting was switched off only while the line was asked for, so a guest
 still saw each reply twice, on the talk panel and as the game's subtitle below it, often overlapping it (game for two
 2026-12-25, guest in VR, host in the conversation). Now the setting stays off until the voice has played for half a
 second, at least 1.5 s and at most 4 s after the line (log "subtitles back on (the voice plays, ... ms after the line)");
 at once when the pause menu opens (the game saves its settings there) or another line comes. Should the game's
 subtitle of that line still come later, it is ended at once (log "... came anyway ...; ended"). Another NPC's
-subtitle that would start within that second is not shown either.
+subtitle that would start within that time is not shown either: on the guest the game's general subtitles are off
+for 1.5 to 4 s after each line on the talk panel (any subtitle, also of NPCs nearby that are not in the
+conversation).
 
 Test state: built 2026-11-29 after the first real game for two (the answer seemed to come after the reply); the
 answer first not yet tested in game. No game subtitle besides the talk log: FNVVR's emulator, this PC as the guest of
