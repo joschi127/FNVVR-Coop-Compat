@@ -1130,7 +1130,8 @@ namespace
             if (ref)
                 game::SetCharacterArms(ref, s.pose, s.weight, known && (pose.flags & coop::Pose::kWeaponOut),
                                        known && (pose.flags & coop::Pose::kSneaking),
-                                       static_cast<float>(g_config.armSyncHandForward));
+                                       static_cast<float>(g_config.armSyncHandForward),
+                                       static_cast<float>(g_config.armSyncReach) / 100.0f);
         }
     }
 

@@ -104,6 +104,7 @@ crouched character's head as well.
 | `ArmSync` | 1 | 0: neither send this player's arms nor take others' (from the next join) |
 | `ArmSyncRange` | 3000 | Arms and heads move only on characters closer than this, game units |
 | `ArmSyncBodyTurn` | 60 | Degrees (10 to 75) the VR player's head turns against their character's body before the body turns along |
+| `ArmSyncReach` | 135 | Other players' hands stretched forward from the shoulder, percent (100 to 200; 100 = as sent), at most to the full arm length: seated nobody holds the arm straight, and the character's arm looked bent all the time (user 26.12.) |
 | `ArmSyncHandForward` | 0 | Other players' hands moved forward (+) or back (-) on their characters, game units (-30 to 30), on top of the automatic alignment to the head |
 
 The VR player's character keeps its body still while the head turns (FNVVR turns the game's heading with the head);

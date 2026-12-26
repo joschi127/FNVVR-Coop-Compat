@@ -175,6 +175,22 @@ namespace coop
         return r;
     }
 
+    // FNVVR-Coop-Compat: a hand's place stretched forward from the shoulder (user 26.12.: playing seated, nobody holds
+    // the arm straight, and the character's arm looked bent all the time). The part of shoulder->target along forward
+    // (only when in front) grows by factor; the result stays within reach (most, game units).
+    inline V3 ReachForward(V3 shoulder, V3 target, V3 forward, float factor, float most)
+    {
+        V3 d = target - shoulder;
+        float along = Dot(d, forward);
+        if (along <= 0 || factor <= 1)
+            return target;
+        V3 out = d + forward * (along * (factor - 1));
+        float len = Length(out), keep = Length(d) > most ? Length(d) : most;
+        if (len > keep && len > 0)
+            out = out * (keep / len);
+        return shoulder + out;
+    }
+
     // Two bones from the shoulder: where the elbow goes so that the wrist reaches the target, bending
     // towards the pole. A target out of reach is pulled in to just within it (returned in reached).
     inline V3 ElbowFor(V3 shoulder, V3 target, float upper, float lower, V3 pole, V3* reached = nullptr)

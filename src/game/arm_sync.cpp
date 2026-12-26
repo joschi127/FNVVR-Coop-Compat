@@ -87,6 +87,7 @@ namespace game
             bool hasHeadAlign = false;
             float headAlign = 0;
             float handForward = 0;  // ArmSyncHandForward, game units
+            float reach = 1;        // ArmSyncReach / 100: hands stretched forward from the shoulder
             float lastShift = 0;
             std::array<Turned, kTurnedCount> turned{};
         };
@@ -253,6 +254,7 @@ namespace game
             M3 handAnimated = ReadRotation(wrist, kWorldRotate);
             V3 aim = body.DirToWorld(h.aim);
             V3 target = body.PointToWorld(h.pos) - aim * kWristBehindGrip + body.up * shift.down + body.forward * shift.forward;
+            target = coop::ReachForward(shoulder, target, body.forward, s.reach, (upperLength + lowerLength) * 0.98f);
             // The elbow hangs down, a little out to its side and back
             V3 pole = body.DirToWorld({hand ? 0.6f : -0.6f, -0.4f, -1.0f});
             V3 reached;
@@ -473,7 +475,7 @@ namespace game
     }
 
     void SetCharacterArms(TESObjectREFR* ref, const ArmPose& pose, float weight, bool weaponOut, bool sneaking,
-                          float handForward)
+                          float handForward, float reach)
     {
         if (!ref)
             return;
@@ -517,6 +519,7 @@ namespace game
             slot->weaponOut = weaponOut;
             slot->sneaking = sneaking;
             slot->handForward = handForward;
+            slot->reach = reach;
         }
         bool any = false;
         for (const Slot& s : g_slots)

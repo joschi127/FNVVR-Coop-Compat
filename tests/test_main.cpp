@@ -6887,6 +6887,24 @@ TEST(arm_elbow_keeps_the_bones_long_and_bends_to_the_pole)
     CHECK(std::isfinite(elbow.x) && std::isfinite(elbow.z));
 }
 
+TEST(arm_reach_stretches_forward_within_the_arm)
+{
+    using namespace coop;
+    V3 shoulder{0, 0, 0}, fwd{0, 1, 0};
+    // 30 forward, 10 down: forward part x1.35, down stays
+    V3 r = ReachForward(shoulder, {0, 30, -10}, fwd, 1.35f, 55);
+    CHECK(std::fabs(r.y - 40.5f) < 0.01f && std::fabs(r.z + 10) < 0.01f);
+    // Behind the shoulder: unchanged
+    r = ReachForward(shoulder, {0, -20, -10}, fwd, 1.35f, 55);
+    CHECK(Near(r, V3{0, -20, -10}, 0.01f));
+    // Never past the arm's length
+    r = ReachForward(shoulder, {0, 50, 0}, fwd, 1.35f, 54);
+    CHECK(std::fabs(Length(r) - 54) < 0.01f);
+    // Factor 1: unchanged
+    r = ReachForward(shoulder, {5, 30, -10}, fwd, 1.0f, 55);
+    CHECK(Near(r, V3{5, 30, -10}, 0.01f));
+}
+
 TEST(arms_go_from_friend_to_host_and_on_to_others_who_take_them)
 {
     coop::Coop host, a, b;

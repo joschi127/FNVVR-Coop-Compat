@@ -33,7 +33,7 @@ namespace game
     // as much as the character's head bone is in front of the sent head, plus handForward (game units,
     // ArmSyncHandForward), so that hands beside the sender's head are beside the character's.
     void SetCharacterArms(TESObjectREFR* ref, const coop::ArmPose& pose, float weight, bool weaponOut,
-                          bool sneaking = false, float handForward = 0);
+                          bool sneaking = false, float handForward = 0, float reach = 1);
 
     // Main thread: forgets every character (leaving the game, or before their 3D goes away)
     void ForgetCharacterArms();

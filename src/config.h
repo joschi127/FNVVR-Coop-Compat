@@ -32,6 +32,7 @@ struct Config
     bool armSync = true;
     int armSyncRange = 3000;
     int armSyncBodyTurn = 60;  // FNVVR-Coop-Compat: degrees the head turns before the body follows
+    int armSyncReach = 135;  // FNVVR-Coop-Compat: others' hands stretched forward from the shoulder, percent
     int armSyncHandForward = 0;  // FNVVR-Coop-Compat: hands of others moved forward (+) or back (-), game units
     bool desyncNotices = true;
     int fieldOfView = 0;
