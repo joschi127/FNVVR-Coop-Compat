@@ -367,6 +367,9 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
   switched off (logged); the host's game switches them on again when it shares them (as New Vegas Co-op does for any
   NPC switched off only on a guest). Log: "NPCs: <name> (<ref>), our enemy ... isn't in the host's game there ...;
   switched off here", "... is back (<why>)".
+  One that is to come back while its cell is not loaded (the guest went elsewhere) stays on the list (at most 64) and
+  is switched on as soon as it is loaded again; log "... is to come back (<why>) but isn't loaded; switched on when it
+  is loaded again". The list is dropped only when another save loads.
 - For this the host now also sends the base of placed NPCs in the field that was sent as 0 (no protocol change; both
   players need this build anyway).
 

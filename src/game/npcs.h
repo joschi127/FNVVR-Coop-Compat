@@ -99,9 +99,16 @@ namespace game
             uint32_t since = 0;  // FNVVR-Coop-Compat: held (unshared by the host) since
         };
         // FNVVR-Coop-Compat: our own enemies switched off because the host's game doesn't have them where it runs
-        // its actors (coop/resync.h); ref -> when. At most kMaxHidden.
+        // its actors (coop/resync.h); ref -> when, and whether it is to be switched on as soon as it is loaded
+        // again (it wasn't found when it was to come back: its cell was unloaded). At most kMaxHidden; an entry
+        // goes only when the ref is switched on, or with Forget (another world loads).
         static constexpr size_t kMaxHidden = 64;
-        std::map<uint32_t, uint32_t> m_hidden;
+        struct Hidden
+        {
+            uint32_t at = 0;
+            bool backWhenLoaded = false;
+        };
+        std::map<uint32_t, Hidden> m_hidden;
         uint32_t m_hostListFreshAt = 0, m_noHidingUntil = 0, m_hiddenCount = 0;
         void HideStrays(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose);
         void Unhide(uint32_t ref, const char* why);

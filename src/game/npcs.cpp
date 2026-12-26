@@ -424,12 +424,11 @@ namespace game
             TESObjectREFR* actor = LookupRef(ref);
             coop::Pose at;
             if (!actor || !IsActor(actor))
-            {
-                m_hidden.erase(ref);
-                continue;
-            }
+                continue;  // its cell isn't loaded: kept, it is switched on when it is loaded again
             const char* why = nullptr;
-            if (coop.Npcs().count(ref))
+            if (m_hidden[ref].backWhenLoaded)
+                why = "loaded again";
+            else if (coop.Npcs().count(ref))
                 why = "the host shares it now";
             else if (m_resyncRange <= 0)
                 why = "ResyncRange is 0";
@@ -477,7 +476,7 @@ namespace game
             if (!coop::ShouldHideStray(s))
                 continue;
             SetEnabled(actor, false);
-            m_hidden[ref] = now;
+            m_hidden[ref] = Hidden{now, false};
             ++m_hiddenCount;
             LOG_INFO("NPCs: %s (%08X), our enemy %.0f units from us and %.0f from the host, isn't in the host's game "
                 "there (not shared for %u ms); switched off here", Name(actor), ref, s.toUs, s.toHost, s.unsharedForMs);
@@ -489,10 +488,17 @@ namespace game
         auto it = m_hidden.find(ref);
         if (it == m_hidden.end())
             return;
-        m_hidden.erase(it);
         TESObjectREFR* actor = LookupRef(ref);
         if (!actor || !IsActor(actor))
+        {
+            // its cell was unloaded: the game keeps it switched off; it is switched on when it is loaded again
+            if (!it->second.backWhenLoaded)
+                LOG_INFO("NPCs: %08X, switched off for the host's game, is to come back (%s) but isn't loaded; "
+                    "switched on when it is loaded again", ref, why);
+            it->second.backWhenLoaded = true;
             return;
+        }
+        m_hidden.erase(it);
         SetEnabled(actor, true);
         m_nextHoldLook = 0;
         LOG_INFO("NPCs: %s (%08X), switched off for the host's game, is back (%s)", Name(actor), ref, why);
@@ -500,8 +506,15 @@ namespace game
 
     void Npcs::UnhideAll(const char* why)
     {
-        while (!m_hidden.empty())
-            Unhide(m_hidden.begin()->first, why);
+        if (m_hidden.empty())
+            return;
+        uint32_t refs[kMaxHidden];
+        size_t n = 0;
+        for (const auto& [ref, h] : m_hidden)
+            if (n < kMaxHidden)
+                refs[n++] = ref;
+        for (size_t i = 0; i < n; ++i)
+            Unhide(refs[i], why);
     }
 
     void Npcs::BeforeSave(uint32_t now)
