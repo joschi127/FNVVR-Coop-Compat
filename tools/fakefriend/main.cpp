@@ -802,7 +802,7 @@ namespace
                 return;
             if (m_real && !m_realState.ref)
             {
-                m_realState = {m_real, them.x + 300, them.y, them.z, 0, 0, 0, 100, 100, 0, 0, 0};
+                m_realState = {m_real, them.x + 300, them.y, them.z, 0, 0, 0, 100, 100, 0, 0, m_realBase};
                 if (m_seat.on)
                     m_seatFrom = now;
                 LOG_INFO("Sharing NPC %08X (from the game's files), %s", m_real,
@@ -846,12 +846,15 @@ namespace
                 coop.SetNpcGear(n.ref, {{kHockeyMask, 60}, {kJumpsuit, 80}});
         }
 
+        void SetRealBase(uint32_t base) { m_realBase = base; }
+
     private:
         static constexpr uint32_t kLvlPowderGanger = 0x0015F315, kShotgun = 0x000E393B;
         static constexpr uint32_t kHockeyMask = 0x00033598, kJumpsuit = 0x00153A0E;
         uint32_t m_count;
         bool m_cycle;
         uint32_t m_real;
+        uint32_t m_realBase = 0; // npcbase=: the base sent with npc= (as a real host does for placed refs)
         SeatTurns m_seat;
         uint32_t m_seatFrom = 0;
         bool m_seatSits = false, m_seatSaid = false;
@@ -864,7 +867,7 @@ namespace
     {
         std::printf("usage:\n  fakefriend join [address] [port] [name] [hit=<ref id>] [still] [down] [revive] [attack] [far]\n"
             "  fakefriend host [port] [name] [hurt] [still] [down] [revive] [attack] [far] [npcs=<count> [cycle]]\n"
-            "      [npc=<ref id> [npcsit=<x>,<y>,<z>[,<heading degrees>]]]\n"
+            "      [npc=<ref id> [npcbase=<base id>] [npcsit=<x>,<y>,<z>[,<heading degrees>]]]\n"
             "      npcsit: that NPC stands 150 units beside the place for 20 s, then sits there for 40 s, and again\n"
             "  either can add: record=<file>, replay=<file> [here], lag=<ping>[,<jitter>[,<lost %%>]]\n"
             "  still: stands a couple of steps in front of the other player, facing them (far: 2500 units ahead)\n"
@@ -894,6 +897,7 @@ int main(int argc, char** argv)
     uint32_t npcCount = 0;
     bool npcCycle = false;
     uint32_t npcReal = 0;
+    uint32_t npcBase = 0;
     SeatTurns npcSeat;
     bool armShow = false, armMirror = false, sneakCycle = false;
     bool talking = false;
@@ -932,6 +936,8 @@ int main(int argc, char** argv)
         }
         else if (std::strncmp(argv[i], "npc=", 4) == 0)
             npcReal = std::strtoul(argv[i] + 4, nullptr, 16);
+        else if (std::strncmp(argv[i], "npcbase=", 8) == 0)
+            npcBase = std::strtoul(argv[i] + 8, nullptr, 16);
         else if (std::strncmp(argv[i], "npcsit=", 7) == 0)
         {
             float degrees = 0;
@@ -1035,6 +1041,7 @@ int main(int argc, char** argv)
     arms::Mirror armMirroring;
     talk::Show talkShow(talkNpc, talkAnswer);
     FakeNpcs fakeNpcs(npcCount, npcCycle, npcReal, npcSeat);
+    fakeNpcs.SetRealBase(npcBase);
     uint32_t nextHit = 0;
     uint32_t nextAttack = 0, attacks = 0;
     float health = heal ? 60.0f : 100.0f;

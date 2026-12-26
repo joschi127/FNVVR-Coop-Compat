@@ -394,7 +394,9 @@ guest's copy kept its lower health until it died there. Now:
   host's (not while explosion damage is still being added up). Log (debug): "... had health <n>, the host's <n> ...;
   set to the host's".
 
-Test state: built 2026-12-26 after the game for two; unit tests for the decisions.
+Test state: built 2026-12-26 after the game for two; unit tests for the decisions. To check a missing copy alone:
+`fakefriend host ... npc=<ref> npcbase=<base>` shares that NPC (with its base, as a real host sends it) 300 units
+from the player; a non-persistent ref from far away is not loaded on the guest, which then makes a copy.
 
 ## A dump when the game stops
 
