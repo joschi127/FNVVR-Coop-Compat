@@ -290,7 +290,8 @@ namespace
                 reported = false;
                 continue;
             }
-            if (since >= kFreezeDumpMs && reported && !freezeDumped)
+            // FNVVR-Coop-Compat: one dump per session, also after the stack reports stopped (at most five)
+            if (since >= kFreezeDumpMs && !freezeDumped)
             {
                 freezeDumped = true;
                 SYSTEMTIME t;

@@ -411,7 +411,8 @@ from the player; a non-persistent ref from far away is not loaded on the guest, 
 
 New Vegas Co-op logs where the game thread is when the game has stopped for 8 seconds (`Freeze:` and `Freeze stack:`
 lines). When it is still stopped after a minute, this build also writes one dump of all threads per game start,
-`NVCoop-freeze-<date>-<time>.dmp` in the game folder (log "Freeze dump written: ..."), as for a crash. The stack scan
+`NVCoop-freeze-<date>-<time>.dmp` in the game folder (log "Freeze dump written: ..."), as for a crash, also after the
+`Freeze stack:` reports have stopped (New Vegas Co-op reports at most five stops per game start). The stack scan
 alone could not tell what the game thread waited for when a guest stopped right after following the host into Primm
 (game for two 2026-12-25: the game thread waited in Havok code, the physics engine, at Windows' Sleep). Test state:
 built 2026-12-26, not tested (needs a game that stops).
