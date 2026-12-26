@@ -333,7 +333,7 @@ hand. If the game does not report the save (it refused), the next try is a full 
 
 A player's copy on the other machines runs at up to 135 % speed in the original co-op mod when it falls behind. FNVVR
 lets a VR player sprint at 1.45 times the run speed (`d3d9.vrSprint`, default speed `d3d9.vrSprintSpeed = 1.45`), so
-the upper limit is now 150 %: the copy of a sprinting player keeps up instead of falling further behind for the whole
+the upper limit is now 180 % (150 % until 2026-12-26; FNVVR sprints at 175 % by default since then): the copy of a sprinting player keeps up instead of falling further behind for the whole
 sprint. The lower limit (75 %) and the steps are unchanged. Test state: built 2026-12-22, not yet tested in game.
 
 ## A dump when the game stops

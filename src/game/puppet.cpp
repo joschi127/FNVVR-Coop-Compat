@@ -21,7 +21,7 @@ namespace game
         constexpr float kPutBackDistance = 200;
         constexpr float kTurnAtLeast = 0.01f;
         constexpr uint32_t kPutBackPauseMs = 300;
-        constexpr int kSpeedMultMin = 75, kSpeedMultMax = 150, kSpeedMultStep = 5;
+        constexpr int kSpeedMultMin = 75, kSpeedMultMax = 180, kSpeedMultStep = 5;
         constexpr float kSpeedPerSecondBehind = 200;
         constexpr uint32_t kSpeedEveryMs = 150;
         constexpr float kPi = 3.14159265f;
