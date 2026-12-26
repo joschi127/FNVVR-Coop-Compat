@@ -7259,7 +7259,7 @@ TEST(resync_hide_stray)
     s.hostReach = 8000;
     s.toUs = 2000;
     s.range = 6000;
-    s.unsharedForMs = coop::kStrayHideAfterMs;
+    s.eligibleForMs = coop::kStrayHideAfterMs;
     CHECK(coop::ShouldHideStray(s));
     coop::StrayLook t = s;
     t.toHost = 8001;                     // ahead of the host, outside its loaded area: our enemy stays
@@ -7276,8 +7276,20 @@ TEST(resync_hide_stray)
     CHECK(!coop::ShouldHideStray(t));
     t = s; t.hostListFresh = false;      // nothing from the host lately
     CHECK(!coop::ShouldHideStray(t));
-    t = s; t.unsharedForMs = coop::kStrayHideAfterMs - 1;
+    t = s; t.eligibleForMs = coop::kStrayHideAfterMs - 1;
     CHECK(!coop::ShouldHideStray(t));
+    // the timer starts when the conditions hold, not when the actor was first held, and breaks restart it
+    uint32_t since = coop::EligibleSince(0, false, 1000);
+    CHECK(since == 0);
+    since = coop::EligibleSince(since, true, 5000);
+    CHECK(since == 5000);
+    since = coop::EligibleSince(since, true, 7000);
+    CHECK(since == 5000);
+    since = coop::EligibleSince(since, false, 7100);
+    CHECK(since == 0);
+    since = coop::EligibleSince(since, true, 9000);
+    CHECK(since == 9000);
+    CHECK(coop::EligibleSince(0, true, 0) == 1);  // 0 means "not", so a start at tick 0 is kept as 1
     t = s; t.toUs = 6001;                // far from us
     CHECK(!coop::ShouldHideStray(t));
     t = s; t.range = 0;                  // ResyncRange = 0: off

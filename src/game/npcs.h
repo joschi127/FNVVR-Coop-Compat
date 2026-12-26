@@ -97,6 +97,7 @@ namespace game
             Puppet puppet;
             coop::Pose spot;
             uint32_t since = 0;  // FNVVR-Coop-Compat: held (unshared by the host) since
+            uint32_t hideEligibleSince = 0;  // FNVVR-Coop-Compat: coop::EligibleSince for switching it off
         };
         // FNVVR-Coop-Compat: our own enemies switched off because the host's game doesn't have them where it runs
         // its actors (coop/resync.h); ref -> when, and whether it is to be switched on as soon as it is loaded
@@ -110,6 +111,7 @@ namespace game
         };
         std::map<uint32_t, Hidden> m_hidden;
         uint32_t m_hiddenSpace = 0;  // our place when the last one was switched off
+        uint32_t m_hostHereSince = 0;  // the host's player in our place since (coop::EligibleSince)
         uint32_t m_hostListFreshAt = 0, m_noHidingUntil = 0, m_hiddenCount = 0;
         void HideStrays(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose);
         void Unhide(uint32_t ref, const char* why);

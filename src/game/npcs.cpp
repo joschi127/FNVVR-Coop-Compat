@@ -409,17 +409,23 @@ namespace game
     // walked away: ahead of the host our own enemies stay), before we save, and when co-op ends. coop/resync.h
     void Npcs::HideStrays(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose)
     {
+        // fresh: the host's list has NPCs of our place lately (not ones left over from its previous place)
         for (const auto& [ref, npc] : coop.Npcs())
-            if (now - npc.heardAt <= coop::kHostListFreshMs)
+        {
+            coop::Pose at;
+            if (now - npc.heardAt <= coop::kHostListFreshMs && npc.motion.Sample(now, at) && at.space == myPose.space)
             {
                 m_hostListFreshAt = now;
                 break;
             }
+        }
         bool fresh = m_hostListFreshAt && now - m_hostListFreshAt <= coop::kHostListFreshMs;
         coop::Pose host;
         auto remote = coop.Remotes().find(coop::kHostPlayerId);
         bool hostHere = remote != coop.Remotes().end() && remote->second.motion.Sample(now, host) &&
             host.space == myPose.space;
+        m_hostHereSince = coop::EligibleSince(m_hostHereSince, hostHere, now);
+        bool hostSettled = hostHere && now - m_hostHereSince >= coop::kHostSettledMs;
         const float hostReach = ShowDistance();
         for (auto it = m_hidden.begin(); it != m_hidden.end();)
         {
@@ -449,8 +455,12 @@ namespace game
             if (why)
                 Unhide(ref, why);
         }
-        if (!fresh || !hostHere || m_resyncRange <= 0 || !coop::IsDue(now, m_noHidingUntil))
+        if (!fresh || !hostSettled || m_resyncRange <= 0 || !coop::IsDue(now, m_noHidingUntil))
+        {
+            for (auto& [ref, h] : m_heldActors)
+                h.hideEligibleSince = 0;
             return;
+        }
         bool full = coop.Npcs().size() >= coop::kMaxNpcs;
         for (auto& [ref, h] : m_heldActors)
         {
@@ -460,7 +470,10 @@ namespace game
             coop::Pose at;
             if (!m_holds.IsHeld(ref) || coop.Npcs().count(ref) || m_entries.count(ref) || !actor || !IsActor(actor) ||
                 !IsEnabled(actor) || IsDead(actor) || !GetPose(actor, at) || at.space != myPose.space)
+            {
+                h.hideEligibleSince = 0;
                 continue;
+            }
             coop::StrayLook s;
             s.held = true;
             s.hostListFresh = fresh;
@@ -470,7 +483,9 @@ namespace game
             s.hostReach = hostReach;
             s.toUs = std::hypot(at.x - myPose.x, at.y - myPose.y);
             s.range = m_resyncRange;
-            s.unsharedForMs = now - h.since;
+            h.hideEligibleSince = coop::EligibleSince(h.hideEligibleSince, s.toHost <= hostReach &&
+                s.toUs <= m_resyncRange, now);
+            s.eligibleForMs = h.hideEligibleSince ? now - h.hideEligibleSince : 0;
             // the cheap tests first; the script calls only for a candidate
             if (!coop::ShouldHideStray([&] { coop::StrayLook t = s; t.hostile = true; return t; }()))
                 continue;
@@ -484,7 +499,8 @@ namespace game
             m_hiddenSpace = myPose.space;
             ++m_hiddenCount;
             LOG_INFO("NPCs: %s (%08X), our enemy %.0f units from us and %.0f from the host, isn't in the host's game "
-                "there (not shared for %u ms); switched off here", Name(actor), ref, s.toUs, s.toHost, s.unsharedForMs);
+                "there (not shared for %u ms with the host settled near it); switched off here", Name(actor), ref,
+                s.toUs, s.toHost, s.eligibleForMs);
         }
     }
 

@@ -13,9 +13,14 @@ namespace coop
     // How long a living host's NPC near us may lack its reference here before we make a copy of it, ms. Cells that
     // load as we walk bring the real one in first; this waits out a load.
     constexpr uint32_t kMissingCopyAfterMs = 2000;
-    // How long one of our own enemies, near us and inside the host's loaded area, may go unshared by the host
-    // before it is switched off here, ms (the host shares its NPCs every 100 ms; a little slack for lag).
+    // How long one of our own enemies must be eligible (near us, inside the host's loaded area, the host's list of
+    // NPCs of this place fresh, the host settled here) without the host sharing it before it is switched off here,
+    // ms (the host shares its NPCs every 100 ms; a little slack for lag and for the host's game to share what it
+    // just loaded).
     constexpr uint32_t kStrayHideAfterMs = 3000;
+    // The host's player must have been in our place this long before anything is hidden, ms (after it arrives its
+    // game loads the cells and starts sharing their actors).
+    constexpr uint32_t kHostSettledMs = 3000;
     // The host's NPC list must have arrived this recently, ms (otherwise nothing is hidden: the host is loading or
     // the link stalls).
     constexpr uint32_t kHostListFreshMs = 2000;
@@ -56,8 +61,16 @@ namespace coop
         float hostReach = 0;          // the host's loaded area around its player
         float toUs = 0;               // from the actor to us
         float range = 0;              // ResyncRange; 0 = off
-        uint32_t unsharedForMs = 0;   // how long the host hasn't shared it while we looked
+        uint32_t eligibleForMs = 0;   // how long all the conditions about the host held for it (EligibleSince)
     };
+
+    // When a condition began to hold without a break: since while it holds (now when it starts), 0 when it doesn't
+    inline uint32_t EligibleSince(uint32_t since, bool holds, uint32_t now)
+    {
+        if (!holds)
+            return 0;
+        return since ? since : (now ? now : 1);
+    }
 
     // Only where the host's game runs actors too (inside its loaded area): there the host not having it means it
     // isn't there in the host's game (dead, gone). Ahead of the host, in cells it hasn't loaded, our own enemies stay.
@@ -65,7 +78,7 @@ namespace coop
     {
         return s.range > 0 && s.held && s.hostile && !s.teammate && !s.persistent && s.hostListFresh &&
             !s.hostListFull && s.hostSamePlace && s.toHost <= s.hostReach && s.toUs <= s.range &&
-            s.unsharedForMs >= kStrayHideAfterMs;
+            s.eligibleForMs >= kStrayHideAfterMs;
     }
 
     // Our copy's health, far from the host's for a while although the host's didn't change: set it to the host's.

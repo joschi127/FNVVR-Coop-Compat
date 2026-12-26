@@ -356,9 +356,11 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
 - **Enemies the host's game doesn't have are switched off on the guest:** New Vegas Co-op holds the guest's own
   actors still that the host does not share (they go through and do not fight). Now one of them that would attack the
   guest is switched off ("disabled": gone, no AI, no attacks) when it is within `ResyncRange` of the guest, inside the
-  area the host's game runs (within the loaded cells around the host's player, the host in the same place), the host's
-  NPC list arrived within the last 2 seconds and is not full, and the host has not shared it for 3 seconds: there the
-  host's game does not have it (dead or gone). Never named or quest actors (persistent references) or the guest's
+  area the host's game runs (within the loaded cells around the host's player, the host in the same place for at
+  least 3 seconds), the host's NPC list with NPCs of this place arrived within the last 2 seconds and is not full,
+  and all this has held for 3 seconds in a row without the host sharing it (the time counts from when the conditions
+  hold, not from when the guest started holding it, so when the host arrives its game first gets 3 seconds to share
+  what it loaded): there the host's game does not have it (dead or gone). Never named or quest actors (persistent references) or the guest's
   companions. When the guest runs ahead into cells the host has not loaded, the guest's own enemies stay real and
   keep attacking as before (maintainer's decision 2026-12-26). A switched-off enemy comes back when the host shares
   it, when it is outside the host's area again (more than 500 units), more than `ResyncRange` + 1000 units from the
