@@ -109,6 +109,7 @@ namespace game
             bool backWhenLoaded = false;
         };
         std::map<uint32_t, Hidden> m_hidden;
+        uint32_t m_hiddenSpace = 0;  // our place when the last one was switched off
         uint32_t m_hostListFreshAt = 0, m_noHidingUntil = 0, m_hiddenCount = 0;
         void HideStrays(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose);
         void Unhide(uint32_t ref, const char* why);

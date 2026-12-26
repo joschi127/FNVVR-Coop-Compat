@@ -2698,10 +2698,15 @@ namespace
             g_talkHold.Saved(coop::SaveNameOf(file));  // FNVVR-Coop-Compat: a save made while we hold an NPC
             if (g_coop.GetRole() == coop::Role::Host && g_coop.InGame())
                 g_coop.ShareSave(file, false);
-            if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame() && g_npcs.HiddenCount())
-                LOG_WARN("Saves: %zu of our enemies switched off for the host's game stay switched off in \"%s\" (it "
-                    "was saved from the game's menu); the host's game switches them on when it shares them",
-                    g_npcs.HiddenCount(), file.c_str());  // FNVVR-Coop-Compat
+            if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
+            {
+                // FNVVR-Coop-Compat: xNVSE sends this before the game writes the save: our enemies switched off for
+                // the host's game (coop/resync.h) are switched on first, so no save of ours keeps them off
+                g_npcs.BeforeSave(GetTickCount());
+                if (g_npcs.HiddenCount())
+                    LOG_WARN("Saves: %zu of our enemies switched off for the host's game weren't loaded, so they "
+                        "couldn't be switched on before \"%s\"; they stay switched off in that save", g_npcs.HiddenCount(), file.c_str());
+            }
             if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
             {
                 std::string name = coop::SaveNameOf(file);

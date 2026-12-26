@@ -342,6 +342,10 @@ namespace game
             UnhideAll("not a guest in a game");  // FNVVR-Coop-Compat
             return;
         }
+        // FNVVR-Coop-Compat: going elsewhere (a loading screen, another place) our switched-off enemies come back
+        // while their cells may still be loaded; a save at a door or after travel then has them switched on
+        if (!m_hidden.empty() && (InLoadingScreen() || myPose.space != m_hiddenSpace))
+            UnhideAll("we are going elsewhere");
         if (coop::IsDue(now, m_nextHoldLook))
         {
             m_nextHoldLook = now + kHoldLookEveryMs;
@@ -477,6 +481,7 @@ namespace game
                 continue;
             SetEnabled(actor, false);
             m_hidden[ref] = Hidden{now, false};
+            m_hiddenSpace = myPose.space;
             ++m_hiddenCount;
             LOG_INFO("NPCs: %s (%08X), our enemy %.0f units from us and %.0f from the host, isn't in the host's game "
                 "there (not shared for %u ms); switched off here", Name(actor), ref, s.toUs, s.toHost, s.unsharedForMs);

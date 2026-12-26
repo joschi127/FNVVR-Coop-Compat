@@ -362,10 +362,12 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
   companions. When the guest runs ahead into cells the host has not loaded, the guest's own enemies stay real and
   keep attacking as before (maintainer's decision 2026-12-26). A switched-off enemy comes back when the host shares
   it, when it is outside the host's area again (more than 500 units), more than `ResyncRange` + 1000 units from the
-  guest, when the host's NPC list has not come for 10 seconds, right before the guest's linked save (and for 10 s
-  after it), and when co-op ends. A save the guest makes from the game's menu while some are switched off keeps them
-  switched off (logged); the host's game switches them on again when it shares them (as New Vegas Co-op does for any
-  NPC switched off only on a guest). Log: "NPCs: <name> (<ref>), our enemy ... isn't in the host's game there ...;
+  guest, when the host's NPC list has not come for 10 seconds, when the guest goes elsewhere (a loading screen or
+  another place), right before every save of the guest (linked saves, saves from the menu, quicksaves and the game's
+  autosaves: xNVSE tells plugins before the game writes the save; no hiding for 10 s after it), and when co-op ends.
+  So a guest's save does not keep them switched off, also when loaded alone (the host never shares those actors, so
+  the host's game could not switch them on). Only one whose cell was already unloaded cannot be switched on before a
+  save; that is logged ("Saves: <n> of our enemies ... weren't loaded ... stay switched off in that save"). Log: "NPCs: <name> (<ref>), our enemy ... isn't in the host's game there ...;
   switched off here", "... is back (<why>)".
   One that is to come back while its cell is not loaded (the guest went elsewhere) stays on the list (at most 64) and
   is switched on as soon as it is loaded again; log "... is to come back (<why>) but isn't loaded; switched on when it
