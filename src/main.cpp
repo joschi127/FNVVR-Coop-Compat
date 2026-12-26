@@ -2239,7 +2239,10 @@ namespace
                         continue;
                     g_coop.ReportHit(hostRef, hit.damage);
                     if (g_coop.GetRole() == coop::Role::Friend)
+                    {
                         g_tally.sent.Add(hit.damage);
+                        g_npcs.NoteReportedHit(hostRef, hit.damage, now);  // FNVVR-Coop-Compat (coop/resync.h)
+                    }
                 }
                 continue;
             }
@@ -2309,8 +2312,12 @@ namespace
             g_coop.SetMyGear(game::PlayerGear());
         }
         for (const game::SeenExplosion& e : game::TakeExplosions())
+        {
             if (g_coop.InGame() && coop::ShareExplosion(g_coop.GetRole() == coop::Role::Host, e.ours, e.objectsOwn))
                 g_coop.ShareExplosion({e.form, e.space, e.x, e.y, e.z});
+            if (e.ours && g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
+                g_npcs.NoteOwnExplosion(e.space, e.x, e.y, e.z, now);  // FNVVR-Coop-Compat (coop/resync.h)
+        }
         for (const net::ExplosionAt& e : g_coop.TakeExplosions())
             if (e.space == me.space && std::hypot(e.x - me.x, e.y - me.y) < MaxHitDistance() &&
                 !g_mines.BlewNear(e.x, e.y, e.z, now))
@@ -2389,8 +2396,13 @@ namespace
             g_npcs.Share(g_coop, now, me, g_standIns);
         else if (g_coop.InGame())
         {
-            g_npcs.Configure(g_config.resyncRange);  // FNVVR-Coop-Compat
+            g_npcs.Configure(g_config.resyncRange, g_config.healthMatchSeconds, g_config.explosionHits);  // FNVVR-Coop-Compat
             g_npcs.Update(g_coop, now, me, g_standIns);
+            for (const game::Npcs::ExplosionHit& hit : g_npcs.TakeExplosionHits())  // FNVVR-Coop-Compat
+            {
+                g_coop.ReportHit(hit.hostRef, hit.damage);
+                g_tally.sent.Add(hit.damage);
+            }
             g_npcs.CheckDesyncs(g_coop, now, me);
             for (const net::NpcAttack& attack : g_coop.TakeNpcAttacks())
                 g_npcs.Attack(attack.ref, attack.shots, attack.reload, attack.release);

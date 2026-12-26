@@ -7285,3 +7285,47 @@ TEST(resync_hide_stray)
     t = s; t.held = false;               // shared, dead, switched off, a player or our copy
     CHECK(!coop::ShouldHideStray(t));
 }
+
+// FNVVR-Coop-Compat: a copy's health set to the host's after a while (coop/resync.h)
+TEST(resync_health_match)
+{
+    coop::HealthMatch m;
+    CHECK(coop::HealthTolerance(95) == 23.75f && coop::HealthTolerance(20) == 10);
+    CHECK(!m.Look(80, 95, 95, 1000, 3000));               // within a quarter: fine
+    CHECK(!m.Look(11, 95, 95, 1000, 3000));               // off: starts waiting
+    CHECK(!m.Look(11, 95, 95, 3999, 3000));
+    CHECK(m.Look(11, 95, 95, 4000, 3000));                // 3 s off: set to the host's
+    CHECK(!m.Look(11, 95, 95, 4001, 3000));               // starts waiting again
+    CHECK(!m.Look(95, 95, 95, 5000, 3000));               // back in: reset
+    CHECK(!m.Look(11, 95, 95, 6000, 3000));
+    CHECK(!m.Look(11, 95, 95, 8999, 3000));
+    CHECK(!m.Look(11, 95, 0, 9500, 3000));                // no max health known: reset
+    CHECK(!m.Look(11, 95, 95, 9600, 0));                  // HealthMatchSeconds = 0: off
+    coop::HealthMatch wrap;
+    CHECK(!wrap.Look(0, 100, 100, 0xFFFFFFFFu - 1000, 3000));
+    CHECK(wrap.Look(0, 100, 100, 2000, 3000));            // tick counter wrapping
+}
+
+// FNVVR-Coop-Compat: our explosion's damage the hit event didn't report (coop/resync.h)
+TEST(resync_explosion_damage)
+{
+    coop::ExplosionDamage d;
+    d.Lost(90, 1000, true);                               // a grenade: 90 lost, no hit event
+    CHECK(d.Open() && d.Settle(1000 + coop::kDamageSettleMs - 1) == 0);
+    CHECK(d.Settle(1000 + coop::kDamageSettleMs) == 90);
+    CHECK(!d.Open() && d.Settle(5000) == 0);
+
+    d.Reported(40, 2000);                                 // the hit event reported it first (a frame earlier)
+    d.Lost(40, 2010, true);
+    CHECK(d.Settle(2000 + coop::kDamageSettleMs) == 0);   // nothing more to send
+
+    d.Lost(60, 3000, true);                               // event reported only a part (came late)
+    d.Reported(2.1f, 3016);
+    float rest = d.Settle(3000 + coop::kDamageSettleMs);
+    CHECK(rest > 57.8f && rest < 58);
+
+    d.Lost(30, 4000, false);                              // not near our explosion: not ours to send
+    CHECK(!d.Open() && d.Settle(9000) == 0);
+    d.Lost(0.5f, 4000, true);                             // under one point: nothing
+    CHECK(d.Settle(4000 + coop::kDamageSettleMs) == 0);
+}

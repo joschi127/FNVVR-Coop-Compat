@@ -3,7 +3,8 @@
 // host is no longer steered into the seat (it stood on the chair); it is asked to sit in the same furniture and held
 // standing where it was while it doesn't sit there. A copy is made of a host's NPC whose own reference isn't loaded
 // in the guest's game (coop/resync.h), and the host sends the base of placed NPCs for it; the guest's own enemies the
-// host's game doesn't have inside its loaded area are switched off on the guest.
+// host's game doesn't have inside its loaded area are switched off on the guest; a copy's health far from the host's is
+// set to it, and the guest's explosion damage on copies that the game's hit event didn't report is sent to the host.
 
 #include "game/npcs.h"
 
@@ -654,6 +655,8 @@ namespace game
             }
             if (auto off = m_switchedOff.find(ref); off != m_switchedOff.end())
                 off->second.since = 0;
+            if (it != m_entries.end())
+                LookAtHealth(it->second, ref, actor, now);  // FNVVR-Coop-Compat (coop/resync.h)
 
             if (IsDead(actor))
             {
@@ -737,7 +740,7 @@ namespace game
                     ++m_deadHere;
                     Resurrect(actor);
                     if (it != m_entries.end())
-                        it->second.hostHealth = -1;
+                        it->second.hostHealth = -1, it->second.seenHealth = -1;
                 }
                 continue;
             }
@@ -755,7 +758,7 @@ namespace game
                     ++m_deadHere;
                     WakeUp(actor);
                     if (it != m_entries.end())
-                        it->second.hostHealth = -1;
+                        it->second.hostHealth = -1, it->second.seenHealth = -1;
                 }
                 continue;
             }
@@ -892,6 +895,20 @@ namespace game
                     ++m_healthSets;
                 }
                 e.hostHealth = npc.health;
+                e.healthMatch.Reset();  // FNVVR-Coop-Compat
+                e.seenHealth = -1;
+            }
+            // FNVVR-Coop-Compat: ours far from the host's for a while although the host's didn't change (damage
+            // only our game took, a hit the host ignored): host wins (coop/resync.h)
+            else if (m_healthMatchMs && !e.boom.Open() &&
+                e.healthMatch.Look(Health(actor), npc.health, npc.maxHealth, now, m_healthMatchMs))
+            {
+                float ours = Health(actor);
+                ChangeHealth(actor, npc.health - ours);
+                e.seenHealth = -1;
+                ++m_healthMatched;
+                LOG_DEBUG("NPCs: our copy of %08X had health %.0f, the host's %.0f / %.0f for %u ms; set to the host's",
+                    ref, ours, npc.health, npc.maxHealth, m_healthMatchMs);
             }
             bool settled = true;
             if (made)
@@ -970,6 +987,60 @@ namespace game
                     LOG_DEBUG("NPCs: %08X plays idle %08X", ref, npc.idle);
                 }
             }
+        }
+    }
+
+    // FNVVR-Coop-Compat: our explosion's damage on copies (coop/resync.h). The game's hit event, which reports our
+    // hits to the host, was missing for most of our grenade explosions or came after their damage (game for two
+    // 2026-12-25: copies died here from our grenades while the host's NPCs kept full health).
+    void Npcs::NoteOwnExplosion(uint32_t space, float x, float y, float z, uint32_t now)
+    {
+        OwnExplosion* slot = &m_ownExplosions[0];
+        for (OwnExplosion& e : m_ownExplosions)
+            if (now - e.at > now - slot->at)
+                slot = &e;
+        *slot = OwnExplosion{now ? now : 1, space, x, y, z};
+    }
+
+    bool Npcs::NearOwnExplosion(TESObjectREFR* actor, uint32_t now) const
+    {
+        coop::Pose at;
+        if (!GetPose(actor, at))
+            return false;
+        for (const OwnExplosion& e : m_ownExplosions)
+        {
+            float dx = at.x - e.x, dy = at.y - e.y, dz = at.z - e.z;
+            if (e.at && now - e.at <= coop::kOwnExplosionMs && e.space == at.space &&
+                dx * dx + dy * dy + dz * dz <= coop::kOwnExplosionReach * coop::kOwnExplosionReach)
+                return true;
+        }
+        return false;
+    }
+
+    void Npcs::NoteReportedHit(uint32_t hostRef, float damage, uint32_t now)
+    {
+        auto it = m_entries.find(hostRef);
+        if (it == m_entries.end() || !m_explosionHits)
+            return;
+        TESObjectREFR* actor = Find(hostRef);
+        if (actor && IsActor(actor) && NearOwnExplosion(actor, now))
+            it->second.boom.Reported(damage, now);
+    }
+
+    void Npcs::LookAtHealth(Entry& e, uint32_t ref, TESObjectREFR* actor, uint32_t now)
+    {
+        float health = Health(actor);
+        if (m_explosionHits && e.seenHealth >= 0 && health < e.seenHealth - 0.5f)
+            e.boom.Lost(e.seenHealth - health, now, NearOwnExplosion(actor, now));
+        e.seenHealth = health;
+        float damage = e.boom.Settle(now);
+        if (damage > 0 && m_explosionHitsDue.size() < coop::kMaxNpcs)
+        {
+            m_explosionHitsDue.push_back({ref, damage});
+            ++m_explosionHitsSent;
+            m_explosionDamageSent += damage;
+            LOG_DEBUG("NPCs: our explosion took %.1f health from our copy of %08X that the hit event didn't report; "
+                "sending it to the host", damage, ref);
         }
     }
 
@@ -1237,6 +1308,9 @@ namespace game
         m_holds.ReleaseAll();
         m_heldActors.clear();
         m_hidden.clear();  // FNVVR-Coop-Compat: the world they were switched off in goes
+        m_explosionHitsDue.clear();
+        for (OwnExplosion& e : m_ownExplosions)
+            e = OwnExplosion{};
         m_hostListFreshAt = 0;
         m_entries.clear();
         m_made.clear();
@@ -1281,6 +1355,12 @@ namespace game
         if (!first && (m_holdsStarted || !m_heldActors.empty()))
             LOG_INFO("NPCs: holding %zu still that the host's game doesn't share (%u newly held in 30 s)",
                 m_heldActors.size(), m_holdsStarted);
+        if (!first && (m_healthMatched || m_explosionHitsSent))  // FNVVR-Coop-Compat
+            LOG_INFO("NPCs: set %u copies' health to the host's (ours was off for a while); sent %u explosion hits of "
+                "ours the hit event missed (%.0f damage) (in 30 s)", m_healthMatched, m_explosionHitsSent,
+                m_explosionDamageSent);
+        m_healthMatched = m_explosionHitsSent = 0;
+        m_explosionDamageSent = 0;
         if (!first && (m_hiddenCount || !m_hidden.empty()))  // FNVVR-Coop-Compat
             LOG_INFO("NPCs: %zu of our enemies switched off that the host's game doesn't have in its area (%u newly "
                 "in 30 s)", m_hidden.size(), m_hiddenCount);

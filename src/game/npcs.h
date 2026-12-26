@@ -1,7 +1,8 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the host sits too;
 // a copy is made of a host's NPC whose own reference isn't loaded on the guest, and the guest's own enemies that the host
-// doesn't have inside its loaded area are switched off (coop/resync.h).
+// doesn't have inside its loaded area are switched off; copies' health set to the host's, and the guest's explosion damage
+// on copies that the hit event missed is sent to the host (coop/resync.h).
 
 #pragma once
 
@@ -45,7 +46,17 @@ namespace game
         uint32_t HostRefOf(uint32_t ourRef) const;
         TESObjectREFR* OurRefOf(uint32_t hostRef) const { return Find(hostRef); }
         // FNVVR-Coop-Compat: NVCoop.ini ResyncRange (game units, 0 = off), docs/behaviour.md
-        void Configure(int resyncRange) { m_resyncRange = static_cast<float>(resyncRange); }
+        void Configure(int resyncRange, int healthMatchSeconds, bool explosionHits)
+        {
+            m_resyncRange = static_cast<float>(resyncRange);
+            m_healthMatchMs = static_cast<uint32_t>(healthMatchSeconds) * 1000;
+            m_explosionHits = explosionHits;
+        }
+        // FNVVR-Coop-Compat: our player's explosion, and a hit the game's hit event reported on our copy of hostRef
+        void NoteOwnExplosion(uint32_t space, float x, float y, float z, uint32_t now);
+        void NoteReportedHit(uint32_t hostRef, float damage, uint32_t now);
+        struct ExplosionHit { uint32_t hostRef; float damage; };
+        std::vector<ExplosionHit> TakeExplosionHits() { return std::move(m_explosionHitsDue); }
 
     private:
         struct Entry
@@ -72,6 +83,10 @@ namespace game
             uint32_t gearChanges = 0;
             uint32_t nextGearCheck = 0;
             uint32_t dressings = 0;
+            // FNVVR-Coop-Compat (coop/resync.h): health far from the host's; our explosion's damage
+            coop::HealthMatch healthMatch;
+            float seenHealth = -1;  // our copy's health at the last look, -1 = look afresh (we changed it)
+            coop::ExplosionDamage boom;
         };
         void UpdateCopies(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose, const StandIns& standIns);
         void HoldUnshared(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose, const StandIns& standIns);
@@ -138,6 +153,15 @@ namespace game
         std::set<uint32_t> m_missing;
         std::map<uint32_t, uint32_t> m_missingSince;
         float m_resyncRange = 6000;
+        uint32_t m_healthMatchMs = coop::kHealthMatchAfterMs;
+        bool m_explosionHits = true;
+        struct OwnExplosion { uint32_t at = 0, space = 0; float x = 0, y = 0, z = 0; };
+        OwnExplosion m_ownExplosions[4];
+        std::vector<ExplosionHit> m_explosionHitsDue;
+        uint32_t m_healthMatched = 0, m_explosionHitsSent = 0;
+        float m_explosionDamageSent = 0;
+        bool NearOwnExplosion(TESObjectREFR* actor, uint32_t now) const;
+        void LookAtHealth(Entry& e, uint32_t ref, TESObjectREFR* actor, uint32_t now);
         uint32_t m_missingMade = 0;
         bool LookAtMissing(uint32_t ref, const coop::RemoteNpc& npc, const coop::Pose& pose, const coop::Pose& myPose,
             uint32_t now);

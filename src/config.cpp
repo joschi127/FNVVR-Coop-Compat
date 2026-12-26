@@ -271,6 +271,8 @@ Config Config::Load(const std::string& iniPath)
     c.armSyncHandForward = Number(Read(iniPath, "ArmSyncHandForward", "0"), -30, 30, 0);  // FNVVR-Coop-Compat
     c.armSyncReach = Number(Read(iniPath, "ArmSyncReach", "135"), 100, 200, 135);          // FNVVR-Coop-Compat
     c.resyncRange = Number(Read(iniPath, "ResyncRange", "6000"), 0, 20000, 6000);          // FNVVR-Coop-Compat
+    c.healthMatchSeconds = Number(Read(iniPath, "HealthMatchSeconds", "3"), 0, 60, 3);     // FNVVR-Coop-Compat
+    c.explosionHits = Read(iniPath, "ExplosionHits", "1") != "0";                          // FNVVR-Coop-Compat
     c.desyncNotices = Read(iniPath, "DesyncNotices", "1") != "0";
     c.syncRadio = Read(iniPath, "SyncRadio", "1") != "0";
     c.chat = Read(iniPath, "Chat", "1") != "0";

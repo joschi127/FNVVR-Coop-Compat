@@ -373,6 +373,26 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
 | Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
 |---|---|---|
 | `ResyncRange` | 6000 | Within this many game units of the guest (about 85 m; at most the guest's loaded area) the guest is set right to the host's; 0 = off |
+| `HealthMatchSeconds` | 3 | A guest's copy whose health is off the host's NPC's (by more than a quarter of its max health, at least 10) this many seconds, while the host's does not change, is set to the host's; 0 = off |
+| `ExplosionHits` | 1 | 0: the guest's explosion damage on copies that the game's hit event missed is not sent to the host |
+
+**Health of copies and the guest's grenades** (the same game: "Desync: NPC ...: health 11 here, 95 in the host's
+game" for two Recruit Legionaries while the guest fired a grenade rifle; the copies died on the guest and were brought
+back again and again, the host's stayed at 95). Cause, from the guest's log: a guest's hits reach the host through the
+game's hit event (xNVSE `OnHit`, attacker = the player), which notes the target's health and sends what it lost by the
+next frame. For the guest's grenade explosions the event was missing (no hit logged for 6 explosions near them) or came
+after the damage (logged "hit for 2.1", "for 0.0"), and a copy the blast killed is skipped (health 0). So the host
+never heard of the damage; and the guest set a copy's health to the host's only when the host's changed, so the
+guest's copy kept its lower health until it died there. Now:
+
+- **The guest's explosion damage is sent:** for 1.5 seconds after one of the guest's own explosions, the health a copy
+  within 1000 units of it loses (also when it dies) is added up for half a second, the damage the hit event reported
+  for it in that time is taken off, and the rest (at least 1 point) is sent to the host as the guest's hit, as any
+  other. Log (debug): "NPCs: our explosion took <n> health from our copy of <ref> that the hit event didn't report;
+  sending it to the host"; every 30 s a count.
+- **Host wins on health:** a copy whose health stays off the host's NPC's for `HealthMatchSeconds` is set to the
+  host's (not while explosion damage is still being added up). Log (debug): "... had health <n>, the host's <n> ...;
+  set to the host's".
 
 Test state: built 2026-12-26 after the game for two; unit tests for the decisions.
 

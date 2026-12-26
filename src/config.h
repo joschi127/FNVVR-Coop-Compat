@@ -1,7 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync, bWeatherSync,
 // iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud);
-// bHoldTalkPartner; ResyncRange.
+// bHoldTalkPartner; ResyncRange, HealthMatchSeconds, ExplosionHits.
 
 #pragma once
 
@@ -37,6 +37,10 @@ struct Config
     // FNVVR-Coop-Compat: a guest set right to the host's near the guest (coop/resync.h, docs/behaviour.md): copies of
     // host's NPCs not loaded here, and the guest's own enemies the host doesn't have; game units, 0 = off
     int resyncRange = 6000;
+    // FNVVR-Coop-Compat: a guest's copy whose health is far from the host's this many seconds is set to it (0 = off);
+    // the guest's explosion damage on copies that the hit event didn't report is sent to the host
+    int healthMatchSeconds = 3;
+    bool explosionHits = true;
     bool desyncNotices = true;
     int fieldOfView = 0;
     bool friendMarkers = true;
