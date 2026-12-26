@@ -6,7 +6,11 @@
 
 #pragma once
 
+#include "coop/talk_hold.h"
+
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace coop
 {
@@ -79,6 +83,80 @@ namespace coop
         return s.range > 0 && s.held && s.hostile && !s.teammate && !s.persistent && s.hostListFresh &&
             !s.hostListFull && s.hostSamePlace && s.toHost <= s.hostReach && s.toUs <= s.range &&
             s.eligibleForMs >= kStrayHideAfterMs;
+    }
+
+    // Our enemies a save of ours keeps switched off (NVCoop-hidden.txt next to the player's NVCoop.ini). The game
+    // writes its data before xNVSE tells plugins about a save, so ones switched on at that message still go into
+    // the save switched off (emulator, run c119). So the save's name, the ref's id within its plugin and the
+    // plugin's file name ("*" for a ref the game made while playing, id FF......) are kept, one line each, in
+    // the format of NVCoop-held.txt; when that save loads, they are switched on as soon as each is loaded, during
+    // kHiddenAfterLoadMs. Lines of a save go when it is saved again (then listed anew), the oldest when the list is
+    // full.
+    constexpr size_t kHiddenInSavesMost = 128;
+    constexpr uint32_t kHiddenAfterLoadMs = 10 * 60 * 1000;
+    constexpr const char* kMadeWhilePlayingPlugin = "*";
+
+    struct HiddenInSaves
+    {
+        std::vector<HeldInSave> lines;
+
+        bool Add(const HeldInSave& h)
+        {
+            if (h.save.empty() || h.plugin.empty() || !(h.low & 0x00FFFFFF))
+                return false;
+            for (const HeldInSave& l : lines)
+                if (SameSave(l.save, h.save) && l.low == h.low && l.plugin == h.plugin)
+                    return false;
+            if (lines.size() >= kHiddenInSavesMost)
+                lines.erase(lines.begin());
+            lines.push_back(h);
+            return true;
+        }
+        // true when lines went
+        bool DropSave(const std::string& save)
+        {
+            size_t before = lines.size();
+            for (size_t i = lines.size(); i-- > 0;)
+                if (SameSave(lines[i].save, save))
+                    lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(i));
+            return lines.size() != before;
+        }
+        std::vector<HeldInSave> Of(const std::string& save) const
+        {
+            std::vector<HeldInSave> out;
+            for (const HeldInSave& l : lines)
+                if (SameSave(l.save, save))
+                    out.push_back(l);
+            return out;
+        }
+    };
+
+    // The line for a ref in this load order (mods: the loaded plugins' file names by index); false when it belongs
+    // to no loaded plugin
+    inline bool HiddenLineOf(const std::string& save, uint32_t ref, const std::vector<std::string>& mods,
+        HeldInSave& out)
+    {
+        uint32_t index = ref >> 24;
+        if (index == 0xFF)
+            out.plugin = kMadeWhilePlayingPlugin;
+        else if (index < mods.size())
+            out.plugin = mods[index];
+        else
+            return false;
+        out.save = save;
+        out.low = ref & 0x00FFFFFF;
+        return out.low != 0;
+    }
+
+    // The ref of a line in this load order; 0 when its plugin isn't loaded now
+    inline uint32_t HiddenRefOf(const HeldInSave& h, const std::vector<std::string>& mods)
+    {
+        if (h.plugin == kMadeWhilePlayingPlugin)
+            return 0xFF000000u | (h.low & 0x00FFFFFF);
+        for (size_t i = 0; i < mods.size() && i < 0xFF; ++i)
+            if (_stricmp(mods[i].c_str(), h.plugin.c_str()) == 0)
+                return (static_cast<uint32_t>(i) << 24) | (h.low & 0x00FFFFFF);
+        return 0;
     }
 
     // Our copy's health, far from the host's for a while although the host's didn't change: set it to the host's.

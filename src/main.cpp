@@ -2392,6 +2392,8 @@ namespace
             }
             game::UpdateFarArea(hosting, farFriends, s_usedMb, now);
         }
+        if (g_coop.GetRole() != coop::Role::Friend || !g_coop.InGame())
+            g_npcs.SwitchOnListed(now);  // FNVVR-Coop-Compat: listed for the save that loaded
         if (g_coop.GetRole() == coop::Role::Host)
             g_npcs.Share(g_coop, now, me, g_standIns);
         else if (g_coop.InGame())
@@ -2698,15 +2700,12 @@ namespace
             g_talkHold.Saved(coop::SaveNameOf(file));  // FNVVR-Coop-Compat: a save made while we hold an NPC
             if (g_coop.GetRole() == coop::Role::Host && g_coop.InGame())
                 g_coop.ShareSave(file, false);
-            if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
-            {
-                // FNVVR-Coop-Compat: xNVSE sends this before the game writes the save: our enemies switched off for
-                // the host's game (coop/resync.h) are switched on first, so no save of ours keeps them off
-                g_npcs.BeforeSave(GetTickCount());
-                if (g_npcs.HiddenCount())
-                    LOG_WARN("Saves: %zu of our enemies switched off for the host's game weren't loaded, so they "
-                        "couldn't be switched on before \"%s\"; they stay switched off in that save", g_npcs.HiddenCount(), file.c_str());
-            }
+            // FNVVR-Coop-Compat: our enemies switched off for the host's game (coop/resync.h) are switched on now,
+            // but the game has written its data already (emulator, run c119), so the ones that were off are listed
+            // for this save and switched on when it loads (NVCoop-hidden.txt); every role, so a save saved again
+            // keeps the list right
+            g_npcs.BeforeSave(GetTickCount());
+            g_npcs.Saved(coop::SaveNameOf(file));
             if (g_coop.GetRole() == coop::Role::Friend && g_coop.InGame())
             {
                 std::string name = coop::SaveNameOf(file);
@@ -2729,6 +2728,7 @@ namespace
             if (msg->data)
                 g_weather.Loaded(g_loadingSaveName);  // FNVVR-Coop-Compat: an override of ours left in the save goes
             g_talkHold.Loaded(msg->data ? g_loadingSaveName : std::string());  // FNVVR-Coop-Compat
+            g_npcs.Loaded(msg->data ? g_loadingSaveName : std::string(), GetTickCount());  // FNVVR-Coop-Compat
             g_loadingSaveName.clear();
             OnWorldLoaded();
             break;
@@ -2784,6 +2784,7 @@ bool NVSEPlugin_Load(NVSEInterface* nvse)
     g_config = Config::Load(PluginFolder() + "NVCoop.ini");
     g_config.LoadPlayer(PlayerSettingsPath());
     g_talkHold.SetFile(PluginFolder() + "..\\..\\config\\NVCoop-held.txt");  // FNVVR-Coop-Compat
+    g_npcs.SetHiddenFile(PluginFolder() + "..\\..\\config\\NVCoop-hidden.txt");  // FNVVR-Coop-Compat
     if (g_config.fakeLag.On())
         g_coop.GetSession().SetFakeLag(g_config.fakeLag);
     g_ourMode = coop::ModeFromSwitches(g_config.coopBalanced, g_config.friendlyFire);

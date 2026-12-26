@@ -367,15 +367,21 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
   keep attacking as before (maintainer's decision 2026-12-26). A switched-off enemy comes back when the host shares
   it, when it is outside the host's area again (more than 500 units), more than `ResyncRange` + 1000 units from the
   guest, when the host's NPC list has not come for 10 seconds, when the guest goes elsewhere (a loading screen or
-  another place), right before every save of the guest (linked saves, saves from the menu, quicksaves and the game's
-  autosaves: xNVSE tells plugins before the game writes the save; no hiding for 10 s after it), and when co-op ends.
-  So a guest's save does not keep them switched off, also when loaded alone (the host never shares those actors, so
-  the host's game could not switch them on). Only one whose cell was already unloaded cannot be switched on before a
-  save; that is logged ("Saves: <n> of our enemies ... weren't loaded ... stay switched off in that save"). Log: "NPCs: <name> (<ref>), our enemy ... isn't in the host's game there ...;
-  switched off here", "... is back (<why>)".
+  another place), right before the guest's linked saves, at every save (no hiding for 10 s after it), and when
+  co-op ends. The guest's other saves (from the menu, quicksaves, the game's autosaves at doors, travel and waiting)
+  come without warning: xNVSE tells plugins about a save only after the game has written its data (emulator, run
+  c119: switched on at that message, the enemy was still switched off when the save was loaded alone). So the ones
+  switched off then are listed for that save in `NVCoop-hidden.txt` next to the player's `NVCoop.ini` (save name, ref
+  id within its plugin, plugin file name, `*` for refs the game made while playing; at most 128 lines, the format of
+  `NVCoop-held.txt`), and when that save loads, in any role, each is switched on as soon as it is loaded, during
+  the first 10 minutes. Saving it again lists it anew. Without this a guest's save loaded alone would keep them
+  switched off for good: the host never shares those actors, so no host's game switches them on. Log: "Saves:
+  \"<save>\" was written while <n> of our enemies were switched off ...", "NPCs: \"<save>\" keeps <n> of our
+  enemies switched off ...; each is switched on when it is loaded". Switching off and back: "NPCs: <name> (<ref>),
+  our enemy ... isn't in the host's game there ...; switched off here", "... is back (<why>)".
   One that is to come back while its cell is not loaded (the guest went elsewhere) stays on the list (at most 64) and
   is switched on as soon as it is loaded again; log "... is to come back (<why>) but isn't loaded; switched on when it
-  is loaded again". The list is dropped only when another save loads.
+  is loaded again". That list in memory goes only when another save loads (then the save's own list applies).
 - For this the host now also sends the base of placed NPCs in the field that was sent as 0 (no protocol change; both
   players need this build anyway).
 
@@ -405,7 +411,8 @@ guest's copy kept its lower health until it died there. Now:
 
 Test state: built 2026-12-26 after the game for two; unit tests for the decisions; emulator (game as guest of
 fakefriend): a missing far NPC was copied after 2 s, a placed hostile gecko was switched off after 3 s and back when
-co-op ended, an unaggressive rat was left alone. Explosion damage and the health match need a real game for two. To check a missing copy alone:
+co-op ended, an unaggressive rat was left alone; saved from the console while the gecko was switched off, the save
+loaded alone had it switched off without the list and switched on with it (run c119 s2/s3). Explosion damage and the health match need a real game for two. To check a missing copy alone:
 `fakefriend host ... npc=<ref> npcbase=<base>` shares that NPC (with its base, as a real host sends it) 300 units
 from the player; a non-persistent ref from far away is not loaded on the guest, which then makes a copy.
 

@@ -7298,6 +7298,47 @@ TEST(resync_hide_stray)
     CHECK(!coop::ShouldHideStray(t));
 }
 
+// FNVVR-Coop-Compat: our enemies a save keeps switched off, listed per save (coop/resync.h)
+TEST(resync_hidden_in_saves)
+{
+    std::vector<std::string> mods = {"FalloutNV.esm", "DeadMoney.esm"};
+    coop::HeldInSave a, b, c;
+    CHECK(coop::HiddenLineOf("Save 3", 0x0016576A, mods, a));
+    CHECK(a.plugin == "FalloutNV.esm" && a.low == 0x16576A);
+    CHECK(coop::HiddenLineOf("Save 3", 0xFF00145F, mods, b));  // made while playing
+    CHECK(b.plugin == "*" && b.low == 0x00145F);
+    CHECK(!coop::HiddenLineOf("Save 3", 0x05001234, mods, c));  // no such plugin
+    // the line format of NVCoop-held.txt, also for "*"
+    coop::HeldInSave parsed;
+    CHECK(coop::ParseHeldLine(coop::FormatHeldLine(b) + "\n", parsed));
+    CHECK(coop::HiddenRefOf(parsed, mods) == 0xFF00145F);
+    // another load order: the plugin's index follows
+    std::vector<std::string> other = {"FalloutNV.esm", "HonestHearts.esm", "deadmoney.esm"};
+    coop::HeldInSave d;
+    CHECK(coop::HiddenLineOf("Save 3", 0x01000ABC, mods, d));
+    CHECK(coop::HiddenRefOf(d, other) == 0x02000ABC);
+    CHECK(coop::HiddenRefOf(d, {"FalloutNV.esm"}) == 0);
+    coop::HiddenInSaves list;
+    CHECK(list.Add(a));
+    CHECK(list.Add(b));
+    CHECK(!list.Add(b));  // once
+    coop::HeldInSave e = a;
+    e.save = "save 4";
+    CHECK(list.Add(e));
+    CHECK(list.Of("SAVE 3").size() == 2);  // names without case
+    CHECK(list.DropSave("save 3"));
+    CHECK(list.Of("Save 3").empty() && list.lines.size() == 1);
+    CHECK(!list.DropSave("Save 3"));
+    for (uint32_t i = 1; i <= coop::kHiddenInSavesMost; ++i)  // full: the oldest goes
+    {
+        coop::HeldInSave f = a;
+        f.low = i;
+        list.Add(f);
+    }
+    CHECK(list.lines.size() == coop::kHiddenInSavesMost);
+    CHECK(list.Of("save 4").empty());
+}
+
 // FNVVR-Coop-Compat: a copy's health set to the host's after a while (coop/resync.h)
 TEST(resync_health_match)
 {

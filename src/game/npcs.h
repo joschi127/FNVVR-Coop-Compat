@@ -40,6 +40,13 @@ namespace game
         void Forget();
         // FNVVR-Coop-Compat: our enemies switched off for the host's game (coop/resync.h) come back before we save
         void BeforeSave(uint32_t now);
+        // FNVVR-Coop-Compat: the game writes its data before plugins hear of a save, so the ones switched off at
+        // BeforeSave are listed for that save (NVCoop-hidden.txt, coop::HiddenInSaves) and switched on after it loads
+        void SetHiddenFile(const std::string& path) { m_hiddenFile = path; }
+        void Saved(const std::string& save);
+        void Loaded(const std::string& save, uint32_t now);
+        // every frame in the world when we aren't a guest in a game (alone, or the host): listed ones come back
+        void SwitchOnListed(uint32_t now);
         size_t HiddenCount() const { return m_hidden.size(); }
         std::vector<uint32_t> MadeRefIds() const;
         static void LabCopySteps(uint32_t steps) { s_labSteps = steps; }
@@ -108,7 +115,13 @@ namespace game
         {
             uint32_t at = 0;
             bool backWhenLoaded = false;
+            bool fromSave = false;  // listed for the save that loaded: looked for during coop::kHiddenAfterLoadMs
         };
+        std::string m_hiddenFile;
+        std::vector<uint32_t> m_hiddenAtSave;  // switched off when BeforeSave came, until Saved (at most kMaxHidden)
+        void DropStaleListed(uint32_t now);
+        coop::HiddenInSaves ReadHiddenFile() const;
+        void WriteHiddenFile(const coop::HiddenInSaves& list) const;
         std::map<uint32_t, Hidden> m_hidden;
         uint32_t m_hiddenSpace = 0;  // our place when the last one was switched off
         uint32_t m_hostHereSince = 0;  // the host's player in our place since (coop::EligibleSince)

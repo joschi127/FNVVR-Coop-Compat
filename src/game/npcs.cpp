@@ -342,6 +342,7 @@ namespace game
             UnhideAll("not a guest in a game");  // FNVVR-Coop-Compat
             return;
         }
+        DropStaleListed(now);  // FNVVR-Coop-Compat
         // FNVVR-Coop-Compat: going elsewhere (a loading screen, another place) our switched-off enemies come back
         // while their cells may still be loaded; a save at a door or after travel then has them switched on
         if (!m_hidden.empty() && (InLoadingScreen() || myPose.space != m_hiddenSpace))
@@ -540,9 +541,132 @@ namespace game
 
     void Npcs::BeforeSave(uint32_t now)
     {
+        for (const auto& [ref, h] : m_hidden)
+            if (m_hiddenAtSave.size() < kMaxHidden &&
+                std::find(m_hiddenAtSave.begin(), m_hiddenAtSave.end(), ref) == m_hiddenAtSave.end())
+                m_hiddenAtSave.push_back(ref);
         if (!m_hidden.empty())
-            UnhideAll("saving: the save keeps it");
+            UnhideAll("saving");
         m_noHidingUntil = now + 10000;
+    }
+
+    // FNVVR-Coop-Compat: ones listed for the save that loaded are looked for only a while (later a quest may have
+    // switched them off for its own reasons)
+    void Npcs::DropStaleListed(uint32_t now)
+    {
+        for (auto it = m_hidden.begin(); it != m_hidden.end();)
+        {
+            if (it->second.fromSave && now - it->second.at > coop::kHiddenAfterLoadMs)
+            {
+                LOG_INFO("NPCs: %08X, switched off in the save that loaded, wasn't loaded within %u min; no longer "
+                    "looked for", it->first, coop::kHiddenAfterLoadMs / 60000);
+                it = m_hidden.erase(it);
+            }
+            else
+                ++it;
+        }
+    }
+
+    void Npcs::SwitchOnListed(uint32_t now)
+    {
+        if (m_hidden.empty())
+            return;
+        DropStaleListed(now);
+        UnhideAll("not a guest in a game");
+    }
+
+    void Npcs::Saved(const std::string& save)
+    {
+        std::vector<uint32_t> refs;
+        refs.swap(m_hiddenAtSave);
+        if (save.empty() || m_hiddenFile.empty())
+        {
+            if (!refs.empty())
+                LOG_WARN("Saves: %zu of our enemies switched off for the host's game may stay switched off in this "
+                    "save (its name isn't known, so it isn't listed in NVCoop-hidden.txt)", refs.size());
+            return;
+        }
+        coop::HiddenInSaves list = ReadHiddenFile();
+        bool changed = list.DropSave(save);
+        std::vector<std::string> mods = refs.empty() ? std::vector<std::string>() : LoadedMods();
+        size_t listed = 0;
+        for (uint32_t ref : refs)
+        {
+            coop::HeldInSave line;
+            if (coop::HiddenLineOf(save, ref, mods, line) && list.Add(line))
+            {
+                changed = true;
+                ++listed;
+            }
+        }
+        if (listed)
+            LOG_INFO("Saves: \"%s\" was written while %zu of our enemies were switched off for the host's game; they "
+                "are switched on when that save loads (NVCoop-hidden.txt)", save.c_str(), listed);
+        if (changed)
+            WriteHiddenFile(list);
+    }
+
+    void Npcs::Loaded(const std::string& save, uint32_t now)
+    {
+        m_hiddenAtSave.clear();
+        if (save.empty() || m_hiddenFile.empty())
+            return;
+        std::vector<coop::HeldInSave> lines = ReadHiddenFile().Of(save);
+        if (lines.empty())
+            return;
+        std::vector<std::string> mods = LoadedMods();
+        size_t added = 0;
+        for (const coop::HeldInSave& line : lines)
+        {
+            uint32_t ref = coop::HiddenRefOf(line, mods);
+            if (!ref || m_hidden.size() >= kMaxHidden)
+                continue;
+            m_hidden[ref] = Hidden{now ? now : 1, true, true};
+            ++added;
+        }
+        LOG_INFO("NPCs: \"%s\" keeps %zu of our enemies switched off that were switched off for the host's game; "
+            "each is switched on when it is loaded", save.c_str(), added);
+    }
+
+    coop::HiddenInSaves Npcs::ReadHiddenFile() const
+    {
+        coop::HiddenInSaves list;
+        FILE* f = nullptr;
+        if (m_hiddenFile.empty() || fopen_s(&f, m_hiddenFile.c_str(), "r") != 0 || !f)
+            return list;
+        char line[512];
+        for (size_t n = 0; n < 2 * coop::kHiddenInSavesMost && std::fgets(line, sizeof(line), f); ++n)
+        {
+            coop::HeldInSave h;
+            if (coop::ParseHeldLine(line, h))  // malformed lines are dropped
+                list.Add(h);
+        }
+        std::fclose(f);
+        return list;
+    }
+
+    void Npcs::WriteHiddenFile(const coop::HiddenInSaves& list) const
+    {
+        if (list.lines.empty())
+        {
+            DeleteFileA(m_hiddenFile.c_str());
+            return;
+        }
+        // written whole to a temporary file first, then put in place
+        std::string temp = m_hiddenFile + ".tmp";
+        FILE* f = nullptr;
+        if (fopen_s(&f, temp.c_str(), "w") != 0 || !f)
+            return LOG_WARN("Saves: couldn't write %s", temp.c_str());
+        for (const coop::HeldInSave& h : list.lines)
+            std::fprintf(f, "%s\n", coop::FormatHeldLine(h).c_str());
+        bool ok = !std::ferror(f);
+        ok = std::fclose(f) == 0 && ok;
+        if (!ok || !MoveFileExA(temp.c_str(), m_hiddenFile.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        {
+            LOG_WARN("Saves: couldn't write %s (error %lu); it stays as it was", m_hiddenFile.c_str(),
+                ok ? GetLastError() : 0ul);
+            DeleteFileA(temp.c_str());
+        }
     }
 
     void Npcs::LetGoOfHold(const coop::Holds::Released& held, bool nowOurCopy)
@@ -1342,6 +1466,7 @@ namespace game
         m_holds.ReleaseAll();
         m_heldActors.clear();
         m_hidden.clear();  // FNVVR-Coop-Compat: the world they were switched off in goes
+        m_hiddenAtSave.clear();
         m_explosionHitsDue.clear();
         for (OwnExplosion& e : m_ownExplosions)
             e = OwnExplosion{};
