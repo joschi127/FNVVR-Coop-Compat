@@ -1,7 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync, bWeatherSync,
 // iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud);
-// bHoldTalkPartner.
+// bHoldTalkPartner; ResyncRange.
 
 #pragma once
 
@@ -34,6 +34,9 @@ struct Config
     int armSyncBodyTurn = 60;  // FNVVR-Coop-Compat: degrees the head turns before the body follows
     int armSyncReach = 135;  // FNVVR-Coop-Compat: others' hands stretched forward from the shoulder, percent
     int armSyncHandForward = 0;  // FNVVR-Coop-Compat: hands of others moved forward (+) or back (-), game units
+    // FNVVR-Coop-Compat: a guest set right to the host's near the guest (coop/resync.h, docs/behaviour.md): copies of
+    // host's NPCs not loaded here, and the guest's own enemies the host doesn't have; game units, 0 = off
+    int resyncRange = 6000;
     bool desyncNotices = true;
     int fieldOfView = 0;
     bool friendMarkers = true;

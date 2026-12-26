@@ -337,6 +337,31 @@ lets a VR player sprint at 1.45 times the run speed (`d3d9.vrSprint`, default sp
 the upper limit is now 180 % (150 % until 2026-12-26; FNVVR sprints at 175 % by default since then): the copy of a sprinting player keeps up instead of falling further behind for the whole
 sprint. The lower limit (75 %) and the steps are unchanged. Test state: built 2026-12-22, not yet tested in game.
 
+## Enemies on one PC only (guest set right to the host's)
+
+In a game for two (2026-12-25) enemies were sometimes on one PC only: on the guest the friend seemed to shoot into
+the air, and the guest's log said "Desync: NPC ...: not here" for up to 98 s (a Bighorner Bull after loading a save, a
+Prospector after following the host to another place and waiting, a Bark Scorpion). The cause: a guest's NPCs are its
+own references of the same NPCs, steered to the host's. When the guest's game has such a reference in a place that is
+not loaded for the guest (each game moved the wandering creature elsewhere, or the guest's save has it elsewhere), the
+game has nothing to steer, and New Vegas Co-op waited until the guest's game loaded it on its own. The host wins now:
+
+- **A copy when ours is missing:** a living NPC the host shares within `ResyncRange` of the guest (and within the
+  guest's loaded area) whose reference has not been in the guest's game for 2 seconds gets a copy made, as New Vegas
+  Co-op does for NPCs the host's game made while playing: same base or levelled roll, the host's place, health,
+  gear and attacks; the guest's hits on it count for the host's NPC. When the guest's own reference turns up later, it
+  takes over and the copy is deleted (or, rolled differently, the own one is switched off as before). Copies are not
+  kept in saves (as all copies). Log: "NPCs: the host's <ref> ... isn't in our game ...; making a copy of it",
+  "... is in our game again; it takes over from the copy we made".
+- For this the host now also sends the base of placed NPCs in the field that was sent as 0 (no protocol change; both
+  players need this build anyway).
+
+| Setting (`NVCoop.ini`, `[Coop]`) | Default | Meaning |
+|---|---|---|
+| `ResyncRange` | 6000 | Within this many game units of the guest (about 85 m; at most the guest's loaded area) the guest is set right to the host's; 0 = off |
+
+Test state: built 2026-12-26 after the game for two; unit tests for the decision.
+
 ## A dump when the game stops
 
 New Vegas Co-op logs where the game thread is when the game has stopped for 8 seconds (`Freeze:` and `Freeze stack:`

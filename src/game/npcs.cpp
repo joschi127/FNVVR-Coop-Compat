@@ -1,7 +1,8 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the
 // host is no longer steered into the seat (it stood on the chair); it is asked to sit in the same furniture and held
-// standing where it was while it doesn't sit there.
+// standing where it was while it doesn't sit there. A copy is made of a host's NPC whose own reference isn't loaded
+// in the guest's game (coop/resync.h), and the host sends the base of placed NPCs for it.
 
 #include "game/npcs.h"
 
@@ -56,6 +57,15 @@ namespace game
         }
 
         float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+        // FNVVR-Coop-Compat: what a guest can make a copy of a placed actor from: its own base, or for a levelled
+        // one the list it was rolled from (the roll itself goes in NpcState::rolled); 0 for a base made while playing
+        uint32_t PlacedBase(TESObjectREFR* actor)
+        {
+            BaseInfo b = DescribeBase(actor);
+            uint32_t base = net::IsMadeWhilePlaying(b.base) ? b.leveledBase : b.base;
+            return base && !net::IsMadeWhilePlaying(base) ? base : 0;
+        }
 
         uint32_t RolledAs(TESObjectREFR* actor)
         {
@@ -175,7 +185,9 @@ namespace game
                 n.idle = 0;
             if ((n.weapon >> 24) == 0xFF)
                 n.weapon = 0;
-            n.base = base;
+            // FNVVR-Coop-Compat: placed ones carry their base too, so that a guest whose game doesn't have this
+            // reference loaded can make a copy of it (coop/resync.h); the field was sent as 0 before
+            n.base = base ? base : PlacedBase(actor);
             n.rolled = RolledAs(actor);
             if (dead)
             {
@@ -434,6 +446,11 @@ namespace game
                 SetEnabled(own, true);
             it = m_rerolled.erase(it);
         }
+        // FNVVR-Coop-Compat: only refs the host shares (coop/resync.h)
+        for (auto it = m_missing.begin(); it != m_missing.end();)
+            it = shared.count(*it) ? std::next(it) : m_missing.erase(it);
+        for (auto it = m_missingSince.begin(); it != m_missingSince.end();)
+            it = shared.count(it->first) ? std::next(it) : m_missingSince.erase(it);
         auto stillHere = [&](uint32_t ref) {
             TESObjectREFR* a = Find(ref);
             coop::Pose at;
@@ -463,6 +480,9 @@ namespace game
             float reach = m_entries.count(ref) || m_made.count(ref) ? showDistance + kShowMargin : showDistance;
             bool here = npc.motion.Sample(now, pose) && pose.space == myPose.space &&
                 std::hypot(pose.x - myPose.x, pose.y - myPose.y) <= reach;
+            // FNVVR-Coop-Compat: our own reference is missing here, or came back (coop/resync.h)
+            if (here && LookAtMissing(ref, npc, pose, myPose, now))
+                continue;
             bool made = OursIsMade(ref);
             TESObjectREFR* actor = here ? Find(ref) : nullptr;
             if (actor && (!IsActor(actor) || actor == Player() || standIns.IsStandIn(actor)))
@@ -486,6 +506,7 @@ namespace game
             {
                 if (m_made.count(ref))
                     Unmake(ref);
+                m_missing.erase(ref);  // FNVVR-Coop-Compat: looked at afresh when near again
                 continue;
             }
             if (made && !actor && !npc.dead)
@@ -910,7 +931,66 @@ namespace game
         m_entries.erase(it);
     }
 
-    bool Npcs::OursIsMade(uint32_t ref) const { return net::IsMadeWhilePlaying(ref) || m_rerolled.count(ref); }
+    bool Npcs::OursIsMade(uint32_t ref) const
+    {
+        return net::IsMadeWhilePlaying(ref) || m_rerolled.count(ref) || m_missing.count(ref);  // FNVVR-Coop-Compat
+    }
+
+    // FNVVR-Coop-Compat: a living host's NPC near us whose own reference isn't in our game (its cell isn't loaded
+    // here: it walked elsewhere in our game, or our save has it elsewhere) gets a copy we make, as the ones the host
+    // made while playing do; when our own reference turns up, it takes over again. True: skip this NPC this frame.
+    bool Npcs::LookAtMissing(uint32_t ref, const coop::RemoteNpc& npc, const coop::Pose& pose, const coop::Pose& myPose,
+        uint32_t now)
+    {
+        if (net::IsMadeWhilePlaying(ref) || m_rerolled.count(ref))
+            return false;
+        TESObjectREFR* own = LookupRef(ref);
+        if (m_missing.count(ref))
+        {
+            if (!own || !IsActor(own))
+                return false;
+            m_missingSince.erase(ref);
+            if (coop::CompareRolls(npc.rolled, RolledAs(own)) == coop::RollMatch::Different)
+            {
+                // ours turned up but rolled differently: switched off, our copy goes on (as for any such roll)
+                SetEnabled(own, false);
+                m_rerolled.insert(ref);
+                m_missing.erase(ref);
+                LOG_INFO("NPCs: %s (%08X) is in our game again but rolled differently; switched it off, our copy goes "
+                    "on", Name(own), ref);
+                return false;
+            }
+            LOG_INFO("NPCs: %s (%08X) is in our game again; it takes over from the copy we made", Name(own), ref);
+            Unmake(ref);
+            m_missing.erase(ref);
+            return true;
+        }
+        if (own || npc.dead)
+        {
+            m_missingSince.erase(ref);
+            return false;
+        }
+        auto since = m_missingSince.find(ref);
+        if (since == m_missingSince.end())
+            since = m_missingSince.emplace(ref, now).first;
+        coop::MissingLook look;
+        look.hostAlive = !npc.dead;
+        look.samePlace = pose.space == myPose.space;
+        look.distance = std::hypot(pose.x - myPose.x, pose.y - myPose.y);
+        look.range = (std::min)(m_resyncRange, ShowDistance());
+        look.missingForMs = now - since->second;
+        look.canMake = coop::MakeCopyFrom(npc.base, npc.rolled) != 0;
+        look.roomForCopies = m_made.size() < coop::kMaxNpcs;
+        if (!coop::ShouldMakeMissing(look))
+            return false;
+        m_missing.insert(ref);
+        m_missingSince.erase(ref);
+        ++m_missingMade;
+        LOG_INFO("NPCs: the host's %08X, %.0f units from us, isn't in our game (its place isn't loaded here, for %u "
+            "ms); making a copy of it from %08X", ref, look.distance, look.missingForMs,
+            coop::MakeCopyFrom(npc.base, npc.rolled));
+        return false;
+    }
 
     TESObjectREFR* Npcs::Find(uint32_t ref) const
     {
@@ -1028,6 +1108,8 @@ namespace game
             if (TESObjectREFR* own = LookupRef(ref))
                 SetEnabled(own, true);
         m_rerolled.clear();
+        m_missing.clear();       // FNVVR-Coop-Compat
+        m_missingSince.clear();
         m_killed.clear();
         m_nextRevive.clear();
         m_switchedOff.clear();
@@ -1040,6 +1122,8 @@ namespace game
         m_entries.clear();
         m_made.clear();
         m_rerolled.clear();
+        m_missing.clear();       // FNVVR-Coop-Compat
+        m_missingSince.clear();
         m_killed.clear();
         m_nextRevive.clear();
         m_switchedOff.clear();
@@ -1071,6 +1155,10 @@ namespace game
             LOG_INFO("NPCs: %zu copies we made of ones the host's game made while playing or rolled differently "
                 "(%zu of ours switched off for that); made %u, deleted %u, dressed %u times (in 30 s)", m_made.size(),
                 m_rerolled.size(), m_madeCount, m_unmadeCount, m_dressed);
+        if (!first && (m_missingMade || !m_missing.empty()))  // FNVVR-Coop-Compat
+            LOG_INFO("NPCs: %zu of those copy host's NPCs that aren't in our game here (their place isn't loaded "
+                "for us); %u newly in 30 s", m_missing.size(), m_missingMade);
+        m_missingMade = 0;
         if (!first && (m_holdsStarted || !m_heldActors.empty()))
             LOG_INFO("NPCs: holding %zu still that the host's game doesn't share (%u newly held in 30 s)",
                 m_heldActors.size(), m_holdsStarted);

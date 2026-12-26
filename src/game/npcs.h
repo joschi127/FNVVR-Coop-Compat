@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the host sits too.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the host sits too;
+// a copy is made of a host's NPC whose own reference isn't loaded on the guest (coop/resync.h).
 
 #pragma once
 
@@ -8,6 +9,7 @@
 #include "coop/coop.h"
 #include "coop/given_rounds.h"
 #include "coop/holds.h"
+#include "coop/resync.h"  // FNVVR-Coop-Compat
 #include "coop/seat_follow.h"  // FNVVR-Coop-Compat
 #include "coop/shot_counter.h"
 #include "game/game.h"
@@ -38,6 +40,8 @@ namespace game
         static void LabCopySteps(uint32_t steps) { s_labSteps = steps; }
         uint32_t HostRefOf(uint32_t ourRef) const;
         TESObjectREFR* OurRefOf(uint32_t hostRef) const { return Find(hostRef); }
+        // FNVVR-Coop-Compat: NVCoop.ini ResyncRange (game units, 0 = off), docs/behaviour.md
+        void Configure(int resyncRange) { m_resyncRange = static_cast<float>(resyncRange); }
 
     private:
         struct Entry
@@ -116,6 +120,14 @@ namespace game
         };
         std::map<uint32_t, Made> m_made;
         std::set<uint32_t> m_rerolled;
+        // FNVVR-Coop-Compat: host's NPCs whose own reference isn't loaded in our game: copied by one we made
+        // (coop/resync.h); since when each living one near us was missing. Both only hold refs the host shares.
+        std::set<uint32_t> m_missing;
+        std::map<uint32_t, uint32_t> m_missingSince;
+        float m_resyncRange = 6000;
+        uint32_t m_missingMade = 0;
+        bool LookAtMissing(uint32_t ref, const coop::RemoteNpc& npc, const coop::Pose& pose, const coop::Pose& myPose,
+            uint32_t now);
         bool OursIsMade(uint32_t ref) const;
         static inline uint32_t s_labSteps = 15;
         uint32_t m_nextMakeAt = 0;

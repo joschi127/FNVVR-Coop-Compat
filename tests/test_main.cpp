@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): tests for gamepad controls and prompt names,
-// and for arm sync, weather sync, the timed autosave and the health share.
+// and for arm sync, weather sync, the timed autosave, the health share and the guest's resync with the host.
 
 #include "coop/coop.h"
 #include <limits>
@@ -25,6 +25,7 @@
 #include "coop/vats_feel.h"
 #include "coop/talk_hold.h"  // FNVVR-Coop-Compat
 #include "coop/seat_follow.h"  // FNVVR-Coop-Compat
+#include "coop/resync.h"  // FNVVR-Coop-Compat
 #include "coop/face_tone.h"
 #include "coop/clock.h"
 #include "coop/control_prompt.h"
@@ -7219,4 +7220,29 @@ TEST(health_share)
     CHECK(coop::HealthShare(-20, 100) == 0);
     float nan = std::numeric_limits<float>::quiet_NaN();
     CHECK(coop::HealthShare(nan, 100) == -1);
+}
+
+// FNVVR-Coop-Compat: a copy for a host's NPC whose own reference isn't loaded on the guest (coop/resync.h)
+TEST(resync_missing_copy)
+{
+    coop::MissingLook l;
+    l.distance = 3000;
+    l.range = 6000;
+    l.missingForMs = coop::kMissingCopyAfterMs;
+    CHECK(coop::ShouldMakeMissing(l));
+    coop::MissingLook t = l;
+    t.missingForMs = coop::kMissingCopyAfterMs - 1;  // a cell may still be loading
+    CHECK(!coop::ShouldMakeMissing(t));
+    t = l; t.distance = 6001;                         // too far
+    CHECK(!coop::ShouldMakeMissing(t));
+    t = l; t.range = 0;                               // ResyncRange = 0: off
+    CHECK(!coop::ShouldMakeMissing(t));
+    t = l; t.hostAlive = false;                       // dead on the host: nothing to copy
+    CHECK(!coop::ShouldMakeMissing(t));
+    t = l; t.samePlace = false;
+    CHECK(!coop::ShouldMakeMissing(t));
+    t = l; t.canMake = false;                         // the host didn't say what it is made from
+    CHECK(!coop::ShouldMakeMissing(t));
+    t = l; t.roomForCopies = false;
+    CHECK(!coop::ShouldMakeMissing(t));
 }

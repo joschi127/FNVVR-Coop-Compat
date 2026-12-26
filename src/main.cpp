@@ -2389,6 +2389,7 @@ namespace
             g_npcs.Share(g_coop, now, me, g_standIns);
         else if (g_coop.InGame())
         {
+            g_npcs.Configure(g_config.resyncRange);  // FNVVR-Coop-Compat
             g_npcs.Update(g_coop, now, me, g_standIns);
             g_npcs.CheckDesyncs(g_coop, now, me);
             for (const net::NpcAttack& attack : g_coop.TakeNpcAttacks())
