@@ -353,6 +353,20 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
   takes over and the copy is deleted (or, rolled differently, the own one is switched off as before). Copies are not
   kept in saves (as all copies). Log: "NPCs: the host's <ref> ... isn't in our game ...; making a copy of it",
   "... is in our game again; it takes over from the copy we made".
+- **Enemies the host's game doesn't have are switched off on the guest:** New Vegas Co-op holds the guest's own
+  actors still that the host does not share (they go through and do not fight). Now one of them that would attack the
+  guest is switched off ("disabled": gone, no AI, no attacks) when it is within `ResyncRange` of the guest, inside the
+  area the host's game runs (within the loaded cells around the host's player, the host in the same place), the host's
+  NPC list arrived within the last 2 seconds and is not full, and the host has not shared it for 3 seconds: there the
+  host's game does not have it (dead or gone). Never named or quest actors (persistent references) or the guest's
+  companions. When the guest runs ahead into cells the host has not loaded, the guest's own enemies stay real and
+  keep attacking as before (maintainer's decision 2026-12-26). A switched-off enemy comes back when the host shares
+  it, when it is outside the host's area again (more than 500 units), more than `ResyncRange` + 1000 units from the
+  guest, when the host's NPC list has not come for 10 seconds, right before the guest's linked save (and for 10 s
+  after it), and when co-op ends. A save the guest makes from the game's menu while some are switched off keeps them
+  switched off (logged); the host's game switches them on again when it shares them (as New Vegas Co-op does for any
+  NPC switched off only on a guest). Log: "NPCs: <name> (<ref>), our enemy ... isn't in the host's game there ...;
+  switched off here", "... is back (<why>)".
 - For this the host now also sends the base of placed NPCs in the field that was sent as 0 (no protocol change; both
   players need this build anyway).
 
@@ -360,7 +374,7 @@ game has nothing to steer, and New Vegas Co-op waited until the guest's game loa
 |---|---|---|
 | `ResyncRange` | 6000 | Within this many game units of the guest (about 85 m; at most the guest's loaded area) the guest is set right to the host's; 0 = off |
 
-Test state: built 2026-12-26 after the game for two; unit tests for the decision.
+Test state: built 2026-12-26 after the game for two; unit tests for the decisions.
 
 ## A dump when the game stops
 

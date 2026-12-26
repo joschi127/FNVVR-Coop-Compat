@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods (name plates also the health share); sitting in the furniture near a place.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods (name plates also the health share); sitting in the furniture near a place; whether an actor would attack the player.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -236,6 +236,7 @@ namespace game
         Script* g_dropPackage = nullptr;
         Script* g_currentPackage = nullptr;
         Script* g_inCombat = nullptr;
+        Script* g_shouldAttackPlayer = nullptr;  // FNVVR-Coop-Compat
         Script* g_wheelOpen = nullptr;
         Script* g_isMobile = nullptr;
         Script* g_disable = nullptr;
@@ -1680,6 +1681,13 @@ namespace game
         g_inCombat = Compile("in combat",
             "Begin Function {}\n"
             "  SetFunctionValue IsInCombat\n"
+            "End\n");
+        // FNVVR-Coop-Compat: would it attack the player (coop/resync.h: only enemies are hidden on a guest)
+        g_shouldAttackPlayer = Compile("should attack the player",
+            "int iOn\n"
+            "Begin Function {}\n"
+            "  set iOn to GetShouldAttack PlayerRef\n"
+            "  SetFunctionValue iOn\n"
             "End\n");
         g_wheelOpen = Compile("companion wheel open",
             "int iOpen\n"

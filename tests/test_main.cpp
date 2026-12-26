@@ -7246,3 +7246,42 @@ TEST(resync_missing_copy)
     t = l; t.roomForCopies = false;
     CHECK(!coop::ShouldMakeMissing(t));
 }
+
+// FNVVR-Coop-Compat: the guest's own enemies the host's game doesn't have where it runs actors (coop/resync.h)
+TEST(resync_hide_stray)
+{
+    coop::StrayLook s;
+    s.held = true;
+    s.hostile = true;
+    s.hostListFresh = true;
+    s.hostSamePlace = true;
+    s.toHost = 3000;
+    s.hostReach = 8000;
+    s.toUs = 2000;
+    s.range = 6000;
+    s.unsharedForMs = coop::kStrayHideAfterMs;
+    CHECK(coop::ShouldHideStray(s));
+    coop::StrayLook t = s;
+    t.toHost = 8001;                     // ahead of the host, outside its loaded area: our enemy stays
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.hostSamePlace = false;      // the host is in another place
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.hostile = false;            // not an enemy: held still as before
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.teammate = true;            // our companion
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.persistent = true;          // a named or quest actor
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.hostListFull = true;        // the host may have had no room for it
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.hostListFresh = false;      // nothing from the host lately
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.unsharedForMs = coop::kStrayHideAfterMs - 1;
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.toUs = 6001;                // far from us
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.range = 0;                  // ResyncRange = 0: off
+    CHECK(!coop::ShouldHideStray(t));
+    t = s; t.held = false;               // shared, dead, switched off, a player or our copy
+    CHECK(!coop::ShouldHideStray(t));
+}

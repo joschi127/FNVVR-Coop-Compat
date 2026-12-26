@@ -2289,6 +2289,18 @@ namespace game
 
     bool InCombat(TESObjectREFR* ref) { return ref && Number(g_inCombat, ref) != 0; }
 
+    // FNVVR-Coop-Compat (coop/resync.h)
+    bool HostileToPlayer(TESObjectREFR* ref)
+    {
+        if (!IsActor(ref) || !Player())
+            return false;
+        if (CombatTarget(ref) == Player()->refID)
+            return true;
+        return g_shouldAttackPlayer && Number(g_shouldAttackPlayer, ref) != 0;
+    }
+
+    bool IsPersistent(const TESObjectREFR* ref) { return ref && (ref->flags & layout::kRefPersistent) != 0; }
+
     bool CompanionWheelOpen() { return Player() && Number(g_wheelOpen, Player()) != 0; }
 
     bool IsTeammate(TESObjectREFR* ref)

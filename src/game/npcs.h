@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the host sits too;
-// a copy is made of a host's NPC whose own reference isn't loaded on the guest (coop/resync.h).
+// a copy is made of a host's NPC whose own reference isn't loaded on the guest, and the guest's own enemies that the host
+// doesn't have inside its loaded area are switched off (coop/resync.h).
 
 #pragma once
 
@@ -36,6 +37,9 @@ namespace game
         bool IsHeld(uint32_t ref) const { return m_holds.IsHeld(ref); }
         void ReleaseAll();
         void Forget();
+        // FNVVR-Coop-Compat: our enemies switched off for the host's game (coop/resync.h) come back before we save
+        void BeforeSave(uint32_t now);
+        size_t HiddenCount() const { return m_hidden.size(); }
         std::vector<uint32_t> MadeRefIds() const;
         static void LabCopySteps(uint32_t steps) { s_labSteps = steps; }
         uint32_t HostRefOf(uint32_t ourRef) const;
@@ -77,7 +81,16 @@ namespace game
         {
             Puppet puppet;
             coop::Pose spot;
+            uint32_t since = 0;  // FNVVR-Coop-Compat: held (unshared by the host) since
         };
+        // FNVVR-Coop-Compat: our own enemies switched off because the host's game doesn't have them where it runs
+        // its actors (coop/resync.h); ref -> when. At most kMaxHidden.
+        static constexpr size_t kMaxHidden = 64;
+        std::map<uint32_t, uint32_t> m_hidden;
+        uint32_t m_hostListFreshAt = 0, m_noHidingUntil = 0, m_hiddenCount = 0;
+        void HideStrays(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose);
+        void Unhide(uint32_t ref, const char* why);
+        void UnhideAll(const char* why);
         coop::Holds m_holds;
         std::map<uint32_t, Held> m_heldActors;
         uint32_t m_nextHoldLook = 0, m_holdsStarted = 0;

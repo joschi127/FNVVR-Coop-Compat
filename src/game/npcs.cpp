@@ -2,7 +2,8 @@
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a copy of an NPC that sits on the
 // host is no longer steered into the seat (it stood on the chair); it is asked to sit in the same furniture and held
 // standing where it was while it doesn't sit there. A copy is made of a host's NPC whose own reference isn't loaded
-// in the guest's game (coop/resync.h), and the host sends the base of placed NPCs for it.
+// in the guest's game (coop/resync.h), and the host sends the base of placed NPCs for it; the guest's own enemies the
+// host's game doesn't have inside its loaded area are switched off on the guest.
 
 #include "game/npcs.h"
 
@@ -337,6 +338,7 @@ namespace game
         {
             if (m_holds.Count())
                 ReleaseHolds();
+            UnhideAll("not a guest in a game");  // FNVVR-Coop-Compat
             return;
         }
         if (coop::IsDue(now, m_nextHoldLook))
@@ -375,6 +377,7 @@ namespace game
                 char who[96];
                 snprintf(who, sizeof(who), "%s (%08X, held)", Name(actor), ref);
                 h.puppet.Start(who, kPuppetStatsEveryMs);
+                h.since = now;  // FNVVR-Coop-Compat
                 SetCombatOff(actor, true);
                 m_holds.NoteGhost(ref, IsGhost(actor));
                 SetGhost(actor, true);
@@ -382,6 +385,7 @@ namespace game
                 LOG_INFO("NPCs: %s (%08X) is near us but the host's game doesn't share it (not running it there); "
                     "held still", Name(actor), ref);
             }
+            HideStrays(coop, now, myPose);  // FNVVR-Coop-Compat
         }
         for (auto& [ref, h] : m_heldActors)
         {
@@ -392,6 +396,118 @@ namespace game
             if (actor && IsActor(actor) && Is3DLoaded(actor) && GetPose(actor, at) && at.space == h.spot.space)
                 h.puppet.Update(actor, h.spot, now);
         }
+    }
+
+    // FNVVR-Coop-Compat: one of our own enemies near us, held because the host's game doesn't share it, inside the
+    // area the host's game runs (its loaded cells): the host's game doesn't have it there (dead, gone), so it is
+    // switched off here; it comes back when the host shares it, when it is outside the host's area again (the host
+    // walked away: ahead of the host our own enemies stay), before we save, and when co-op ends. coop/resync.h
+    void Npcs::HideStrays(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose)
+    {
+        for (const auto& [ref, npc] : coop.Npcs())
+            if (now - npc.heardAt <= coop::kHostListFreshMs)
+            {
+                m_hostListFreshAt = now;
+                break;
+            }
+        bool fresh = m_hostListFreshAt && now - m_hostListFreshAt <= coop::kHostListFreshMs;
+        coop::Pose host;
+        auto remote = coop.Remotes().find(coop::kHostPlayerId);
+        bool hostHere = remote != coop.Remotes().end() && remote->second.motion.Sample(now, host) &&
+            host.space == myPose.space;
+        const float hostReach = ShowDistance();
+        for (auto it = m_hidden.begin(); it != m_hidden.end();)
+        {
+            uint32_t ref = it->first;
+            ++it;
+            TESObjectREFR* actor = LookupRef(ref);
+            coop::Pose at;
+            if (!actor || !IsActor(actor))
+            {
+                m_hidden.erase(ref);
+                continue;
+            }
+            const char* why = nullptr;
+            if (coop.Npcs().count(ref))
+                why = "the host shares it now";
+            else if (m_resyncRange <= 0)
+                why = "ResyncRange is 0";
+            else if (!hostHere)
+                why = "the host is in another place";
+            else if (!GetPose(actor, at) || at.space != myPose.space)
+                why = "it is in another place";
+            else if (std::hypot(at.x - host.x, at.y - host.y) > hostReach + 500)
+                why = "outside the host's area now";
+            else if (std::hypot(at.x - myPose.x, at.y - myPose.y) > m_resyncRange + 1000)
+                why = "far from us now";
+            else if (!m_hostListFreshAt || now - m_hostListFreshAt > 10000)
+                why = "nothing from the host's NPC list for 10 s";
+            if (why)
+                Unhide(ref, why);
+        }
+        if (!fresh || !hostHere || m_resyncRange <= 0 || !coop::IsDue(now, m_noHidingUntil))
+            return;
+        bool full = coop.Npcs().size() >= coop::kMaxNpcs;
+        for (auto& [ref, h] : m_heldActors)
+        {
+            if (m_hidden.size() >= kMaxHidden)
+                break;
+            TESObjectREFR* actor = LookupRef(ref);
+            coop::Pose at;
+            if (!m_holds.IsHeld(ref) || coop.Npcs().count(ref) || m_entries.count(ref) || !actor || !IsActor(actor) ||
+                !IsEnabled(actor) || IsDead(actor) || !GetPose(actor, at) || at.space != myPose.space)
+                continue;
+            coop::StrayLook s;
+            s.held = true;
+            s.hostListFresh = fresh;
+            s.hostListFull = full;
+            s.hostSamePlace = hostHere;
+            s.toHost = std::hypot(at.x - host.x, at.y - host.y);
+            s.hostReach = hostReach;
+            s.toUs = std::hypot(at.x - myPose.x, at.y - myPose.y);
+            s.range = m_resyncRange;
+            s.unsharedForMs = now - h.since;
+            // the cheap tests first; the script calls only for a candidate
+            if (!coop::ShouldHideStray([&] { coop::StrayLook t = s; t.hostile = true; return t; }()))
+                continue;
+            s.persistent = IsPersistent(actor);
+            s.teammate = !s.persistent && IsTeammate(actor);
+            s.hostile = !s.persistent && !s.teammate && HostileToPlayer(actor);
+            if (!coop::ShouldHideStray(s))
+                continue;
+            SetEnabled(actor, false);
+            m_hidden[ref] = now;
+            ++m_hiddenCount;
+            LOG_INFO("NPCs: %s (%08X), our enemy %.0f units from us and %.0f from the host, isn't in the host's game "
+                "there (not shared for %u ms); switched off here", Name(actor), ref, s.toUs, s.toHost, s.unsharedForMs);
+        }
+    }
+
+    void Npcs::Unhide(uint32_t ref, const char* why)
+    {
+        auto it = m_hidden.find(ref);
+        if (it == m_hidden.end())
+            return;
+        m_hidden.erase(it);
+        TESObjectREFR* actor = LookupRef(ref);
+        if (!actor || !IsActor(actor))
+            return;
+        SetEnabled(actor, true);
+        m_nextHoldLook = 0;
+        LOG_INFO("NPCs: %s (%08X), switched off for the host's game, is back (%s)", Name(actor), ref, why);
+    }
+
+    void Npcs::UnhideAll(const char* why)
+    {
+        while (!m_hidden.empty())
+            Unhide(m_hidden.begin()->first, why);
+    }
+
+    void Npcs::BeforeSave(uint32_t now)
+    {
+        if (!m_hidden.empty())
+            UnhideAll("saving: the save keeps it");
+        m_noHidingUntil = now + 10000;
     }
 
     void Npcs::LetGoOfHold(const coop::Holds::Released& held, bool nowOurCopy)
@@ -1100,6 +1216,7 @@ namespace game
     void Npcs::ReleaseAll()
     {
         ReleaseHolds();
+        UnhideAll("co-op ended");  // FNVVR-Coop-Compat
         while (!m_made.empty())
             Unmake(m_made.begin()->first);
         while (!m_entries.empty())
@@ -1119,6 +1236,8 @@ namespace game
     {
         m_holds.ReleaseAll();
         m_heldActors.clear();
+        m_hidden.clear();  // FNVVR-Coop-Compat: the world they were switched off in goes
+        m_hostListFreshAt = 0;
         m_entries.clear();
         m_made.clear();
         m_rerolled.clear();
@@ -1162,6 +1281,10 @@ namespace game
         if (!first && (m_holdsStarted || !m_heldActors.empty()))
             LOG_INFO("NPCs: holding %zu still that the host's game doesn't share (%u newly held in 30 s)",
                 m_heldActors.size(), m_holdsStarted);
+        if (!first && (m_hiddenCount || !m_hidden.empty()))  // FNVVR-Coop-Compat
+            LOG_INFO("NPCs: %zu of our enemies switched off that the host's game doesn't have in its area (%u newly "
+                "in 30 s)", m_hidden.size(), m_hiddenCount);
+        m_hiddenCount = 0;
         m_holdsStarted = 0;
         m_madeCount = m_unmadeCount = m_dressed = 0;
         m_shareMs = m_updateMs = 0;

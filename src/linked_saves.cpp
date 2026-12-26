@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a guest's weather override is released
-// right before its linked save (weather sync); the host lets go of a friend's talk partner before saving for everyone.
+// right before its linked save (weather sync), and its enemies switched off for the host's game come back; the host lets go of a friend's talk partner before saving for everyone.
 
 #include "nvse/PluginAPI.h"
 #include "config.h"
@@ -211,6 +211,7 @@
             g_saveGiveUpAt = now + 60000;
             g_saveTries = 1;
             g_weather.BeforeSave(now);  // FNVVR-Coop-Compat: the save keeps the region's weather
+            g_npcs.BeforeSave(now);     // FNVVR-Coop-Compat: and our enemies switched off for the host's game
             game::RunConsoleLine(("save \"" + g_pendingLinkedSave + "\"").c_str());
             g_pendingLinkedSave.clear();
         }
@@ -241,6 +242,7 @@
                 ++g_saveTries;
                 g_nextSaveCheck = now + 3000;
                 g_weather.BeforeSave(now);  // FNVVR-Coop-Compat
+                g_npcs.BeforeSave(now);     // FNVVR-Coop-Compat
                 game::RunConsoleLine(("save \"" + g_checkingSave + "\"").c_str());
             }
         }

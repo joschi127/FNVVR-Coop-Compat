@@ -1,7 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput;
 // HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud);
-// MenuOpen (holding a friend's talk partner); SitNear (NPCs that sit on the host).
+// MenuOpen (holding a friend's talk partner); SitNear (NPCs that sit on the host); HostileToPlayer, IsPersistent.
 
 #pragma once
 
@@ -60,6 +60,10 @@ namespace game
     void DropPackage(TESObjectREFR* ref);
     uint32_t CurrentPackage(TESObjectREFR* ref);
     bool InCombat(TESObjectREFR* ref);
+    // FNVVR-Coop-Compat: it would attack the player, or fights them (coop/resync.h)
+    bool HostileToPlayer(TESObjectREFR* ref);
+    // FNVVR-Coop-Compat: a persistent reference (named and quest actors)
+    bool IsPersistent(const TESObjectREFR* ref);
     bool CompanionWheelOpen();
 
     bool WatchPlayerCommands();

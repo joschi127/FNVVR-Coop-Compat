@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts for the place in the world of name plates and chat above heads; sitting in the furniture near a place.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts for the place in the world of name plates and chat above heads; sitting in the furniture near a place; whether an actor would attack the player.
 
 #pragma once
 
@@ -244,6 +244,7 @@ namespace game
     extern Script* g_dropPackage;
     extern Script* g_currentPackage;
     extern Script* g_inCombat;
+    extern Script* g_shouldAttackPlayer;  // FNVVR-Coop-Compat
     extern Script* g_wheelOpen;
     extern Script* g_isMobile;
     extern Script* g_disable;
