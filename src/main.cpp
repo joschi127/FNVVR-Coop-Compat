@@ -1204,6 +1204,14 @@ namespace
         if (!g_hasTravel)
             return;
         std::string name = g_coop.NameOf(g_travelLeader);
+        // FNVVR-Coop-Compat: we took the same door ourselves (or got there another way): nothing to follow. Moving us
+        // there again put us through a second fade. Idea from Mojave Together 5.0.3 (Alatvian).
+        if (coop::Pose here; game::GetPose(game::Player(), here) && coop::SamePlace(here, g_travel))
+        {
+            g_hasTravel = false;
+            LOG_INFO("Already at %s's place %08X; not following", name.c_str(), g_travel.space);
+            return;
+        }
         if (g_countdownLeft > 0 && coop::IsDue(now, g_travelAt - g_countdownLeft * 1000))
         {
             game::Notify(("Following " + name + " in " + std::to_string(g_countdownLeft)).c_str(), 0.9f);
