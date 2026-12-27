@@ -5,6 +5,7 @@
 // in the guest's game (coop/resync.h), and the host sends the base of placed NPCs for it; the guest's own enemies the
 // host's game doesn't have inside its loaded area are switched off on the guest; a copy's health far from the host's is
 // set to it, and the guest's explosion damage on copies that the game's hit event didn't report is sent to the host.
+// A named placed NPC that rolled differently keeps its own roll (KeptOwnRoll).
 
 #include "game/npcs.h"
 
@@ -74,6 +75,19 @@ namespace game
             BaseInfo b = DescribeBase(actor);
             bool actorBase = b.leveledActorType == layout::kFormTypeNpc || b.leveledActorType == layout::kFormTypeCreature;
             return actorBase && !net::IsMadeWhilePlaying(b.leveledActor) ? b.leveledActor : 0;
+        }
+
+        // FNVVR-Coop-Compat: a placed NPC that keeps its own roll although the host's rolled differently
+        // (game::KeepOwnRoll, coop::ShouldSwapRerolled); noted in the log once per NPC
+        bool KeptOwnRoll(uint32_t ref, TESObjectREFR* actor)
+        {
+            if (!KeepOwnRoll(actor))
+                return false;
+            static std::set<uint32_t> s_noted;
+            if (s_noted.size() < 512 && s_noted.insert(ref).second)
+                LOG_INFO("NPCs: %s (%08X) rolled differently in the host's game, but its name, factions, packages or "
+                    "script are its own: ours stays", Name(actor), ref);
+            return true;
         }
     }
 
@@ -762,7 +776,8 @@ namespace game
             TESObjectREFR* actor = here ? Find(ref) : nullptr;
             if (actor && (!IsActor(actor) || actor == Player() || standIns.IsStandIn(actor)))
                 actor = nullptr;
-            if (actor && !made && coop::CompareRolls(npc.rolled, RolledAs(actor)) == coop::RollMatch::Different)
+            if (actor && !made && coop::CompareRolls(npc.rolled, RolledAs(actor)) == coop::RollMatch::Different &&
+                !KeptOwnRoll(ref, actor))  // FNVVR-Coop-Compat
             {
                 LOG_INFO("NPCs: %s (%08X) is %08X here but %08X in the host's game (each game rolls its own); "
                     "switched ours off, making a copy of the host's", Name(actor), ref, RolledAs(actor), npc.rolled);
@@ -1295,7 +1310,8 @@ namespace game
             if (!own || !IsActor(own))
                 return false;
             m_missingSince.erase(ref);
-            if (coop::CompareRolls(npc.rolled, RolledAs(own)) == coop::RollMatch::Different)
+            if (coop::CompareRolls(npc.rolled, RolledAs(own)) == coop::RollMatch::Different &&
+                !KeptOwnRoll(ref, own))  // FNVVR-Coop-Compat
             {
                 // ours turned up but rolled differently: switched off, our copy goes on (as for any such roll)
                 SetEnabled(own, false);

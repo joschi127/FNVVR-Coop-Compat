@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script; KeepOwnRoll.
 
 #include "game/game.h"
 #include "game/internal.h"
@@ -7,6 +7,7 @@
 #include "game/perk_menu.h"
 #include "coop/gear_lockers.h"
 #include "coop/activator_uses.h"
+#include "coop/levelled_roll.h"  // FNVVR-Coop-Compat
 #include "coop/chat.h"
 #include "coop/quests.h"
 #include "coop/talk_log.h"
@@ -2498,6 +2499,20 @@ namespace game
             info.leveledActorType = f->typeID;
         }
         return info;
+    }
+
+    // FNVVR-Coop-Compat: a placed NPC that keeps its own levelled roll in a guest's game (coop::ShouldSwapRerolled)
+    bool KeepOwnRoll(TESObjectREFR* ref)
+    {
+        BaseInfo b = DescribeBase(ref);
+        if (!b.leveledBase || b.leveledBaseType != kFormType_TESNPC)
+            return false;
+        TESForm* form = LookupForm(b.leveledBase);
+        if (!form || form->typeID != kFormType_TESNPC)
+            return false;
+        const auto* npc = static_cast<const TESActorBase*>(form);
+        const char* name = npc->fullName.name.m_data;
+        return !coop::ShouldSwapRerolled(true, npc->baseData.templateFlags, name && *name);
     }
 
     float Health(TESObjectREFR* ref) { return Number(g_health, ref); }

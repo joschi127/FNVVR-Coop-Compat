@@ -2,7 +2,7 @@
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput;
 // HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud);
 // MenuOpen (holding a friend's talk partner); SitNear (NPCs that sit on the host); HostileToPlayer, IsPersistent;
-// PlayerFading.
+// PlayerFading; KeepOwnRoll.
 
 #pragma once
 
@@ -187,6 +187,7 @@ namespace game
         uint8_t baseType = 0, leveledBaseType = 0, leveledActorType = 0;
     };
     BaseInfo DescribeBase(TESObjectREFR* ref);
+    bool KeepOwnRoll(TESObjectREFR* ref);  // FNVVR-Coop-Compat: coop::ShouldSwapRerolled
     TESObjectREFR* PlaceActor(uint32_t baseId);
     bool Is3DLoaded(TESObjectREFR* ref);
     float Health(TESObjectREFR* ref);

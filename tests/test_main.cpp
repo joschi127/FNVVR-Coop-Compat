@@ -1061,6 +1061,14 @@ TEST(levelled_npcs_carry_the_hosts_roll)
     CHECK(coop::CompareRolls(0x14F3FD, 0) == RollMatch::Unknown);
     CHECK(coop::MakeCopyFrom(0x159608, 0x14F3FD) == 0x14F3FD);
     CHECK(coop::MakeCopyFrom(0x159608, 0) == 0x159608);
+    // FNVVR-Coop-Compat: creatures and anonymous spawners swap; named NPCs or ones with own factions/AI/script don't
+    CHECK(coop::ShouldSwapRerolled(false, 0, true));
+    CHECK(coop::ShouldSwapRerolled(true, 0x02A4, false));
+    CHECK(coop::ShouldSwapRerolled(true, 0x03FF, false));
+    CHECK(!coop::ShouldSwapRerolled(true, 0x02A4, true));
+    CHECK(!coop::ShouldSwapRerolled(true, 0x0040, false));
+    CHECK(!coop::ShouldSwapRerolled(true, 0x02A0, false));
+    CHECK(!coop::ShouldSwapRerolled(true, 0x00A4, false));
 
     coop::Coop host, a;
     CHECK(host.Host(kTestPort, "Host"));
