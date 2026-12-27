@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
-// read aloud (ChosenLine); an arriving friend no longer waits for itself (SendArrived).
+// read aloud (ChosenLine); an arriving friend no longer waits for itself (SendArrived); NPC states in messages of at
+// most kNpcsPerUnreliableMessage; no bleeding out while the world waits (CheckDowned).
 
 #include "coop/coop.h"
 
@@ -2104,6 +2105,10 @@ namespace coop
     {
         std::map<uint8_t, uint32_t> since;
         size_t players = 0;
+        // FNVVR-Coop-Compat: no bleeding out while the world waits for someone's load (as while dragged; a dragged
+        // player's time is made up when the drag ends, EndDrag). Idea from Mojave Together 5.0.0 (Alatvian).
+        uint32_t paused = m_downedCheckAt && m_frozen ? now - m_downedCheckAt : 0;
+        m_downedCheckAt = now;
         auto check = [&](uint8_t id, float health, float maxHealth) {
             if (!(maxHealth > 0))
                 return;
@@ -2113,7 +2118,7 @@ namespace coop
             auto it = m_downedSince.find(id);
             if (it == m_downedSince.end())
                 LOG_INFO("%s is down", NameOf(id).c_str());
-            since[id] = it != m_downedSince.end() ? it->second : now;
+            since[id] = it != m_downedSince.end() ? it->second + (m_drags.count(id) ? 0 : paused) : now;
         };
         check(m_myId, m_myHealth, m_myMaxHealth);
         for (auto& [id, remote] : m_remotes)

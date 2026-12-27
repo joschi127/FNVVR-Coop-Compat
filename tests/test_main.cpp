@@ -855,6 +855,32 @@ TEST(a_revived_host_is_up_straight_away)
     host.Stop();
 }
 
+// FNVVR-Coop-Compat: no bleeding out while the world waits for someone's load
+TEST(no_bleeding_out_while_the_world_waits_for_a_load)
+{
+    coop::Coop host, a;
+    CHECK(host.Host(kTestPort, "Host"));
+    CHECK(a.Join("127.0.0.1", kTestPort, "A"));
+    CHECK(RunUntil({&host, &a}, [&] { return a.GetFriendState() == coop::FriendState::Joined; }));
+    host.SetMyHealth(80, 100);
+    a.SetMyHealth(50, 100);
+    CHECK(RunUntil({&host, &a}, [&] {
+        return host.Remotes().count(a.MyPlayerId()) && host.Remotes().at(a.MyPlayerId()).maxHealth > 0;
+    }));
+    host.SetBleedOutMs(300);
+    host.ShareSave("Quicksave.fos", true);
+    CHECK(host.Frozen());
+    host.SetMyHealth(0, 100);
+    RunUntil({&host, &a}, [] { return false; }, 700);
+    net::GameOver out;
+    CHECK(!host.TakeGameOver(out) && !a.TakeGameOver(out));
+    a.LoadedHostSave();
+    CHECK(RunUntil({&host, &a}, [&] { return a.TakeGameOver(out); }));
+    CHECK(out.reason == GameOverReason::BledOut && out.playerId == coop::kHostPlayerId);
+    a.Stop();
+    host.Stop();
+}
+
 TEST(game_over_when_everyone_is_down_or_someone_bleeds_out)
 {
     coop::Coop host, a;

@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
-// read aloud (ChosenLine); HealthShare for name plates.
+// read aloud (ChosenLine); HealthShare for name plates; no bleeding out while the world waits (m_downedCheckAt).
 
 #pragma once
 
@@ -228,6 +228,7 @@ namespace coop
         bool m_gameOver = false;
         net::GameOver m_gameOverInfo;
         std::map<uint8_t, uint32_t> m_downedSince;
+        uint32_t m_downedCheckAt = 0;  // FNVVR-Coop-Compat: no bleeding out while the world waits (CheckDowned)
         std::map<uint8_t, uint8_t> m_drags;
         std::map<uint8_t, uint32_t> m_dragSince;
         bool m_gameOverSent = false;
