@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): PlayerFading.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -957,6 +958,17 @@ namespace game
             g_ownUseLock.Clear();
             g_sentByReplay.clear();
         }
+    }
+
+    // FNVVR-Coop-Compat: the player's door fade (out or in) is running. Moving the player or slowing the world in it
+    // left the screen black and the sound muted. Idea from Mojave Together 5.0.3 (Alatvian).
+    bool PlayerFading()
+    {
+        TESObjectREFR* player = Player();
+        void* process = player ? At<void*>(player, layout::kActorProcess) : nullptr;
+        if (!process || At<uint32_t>(process, process::kLevel) != 0)
+            return false;
+        return At<uint32_t>(process, process::kFadeState) != 0;
     }
 
     bool UsedLikeActivator(const TESObjectREFR* ref)

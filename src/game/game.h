@@ -1,7 +1,8 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ControlName and SameGamepadInput;
 // HeldDialogClick and the conversation click hold (chosen dialogue lines read aloud);
-// MenuOpen (holding a friend's talk partner); SitNear (NPCs that sit on the host); HostileToPlayer, IsPersistent.
+// MenuOpen (holding a friend's talk partner); SitNear (NPCs that sit on the host); HostileToPlayer, IsPersistent;
+// PlayerFading.
 
 #pragma once
 
@@ -93,6 +94,7 @@ namespace game
     void KeepActivations(bool on);
     std::vector<uint32_t> TakeActivations();
     bool UsedLikeActivator(const TESObjectREFR* ref);
+    bool PlayerFading();  // FNVVR-Coop-Compat: the player's door fade runs
     void SendQuestCommandsOf(std::function<bool(uint32_t)> hostRuns);
     std::vector<net::QuestCommand> TakeQuestCommands();
     bool RunQuestCommand(const net::QuestCommand& command, const char** skipped);
