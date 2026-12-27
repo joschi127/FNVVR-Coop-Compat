@@ -425,3 +425,34 @@ lines). When it is still stopped after a minute, this build also writes one dump
 alone could not tell what the game thread waited for when a guest stopped right after following the host into Primm
 (game for two 2026-12-25: the game thread waited in Havok code, the physics engine, at Windows' Sleep). Test state:
 built 2026-12-26, not tested (needs a game that stops).
+
+## Fixes taken from Mojave Together (experimental branch)
+
+Branch `exp/mojave-together-fixes` only. Ideas from Alatvian's Mojave Together 5.x (a modified New Vegas Co-op),
+written again for this code base from its changelog; analysis and what was left out:
+[mojave-together-analysis.md](mojave-together-analysis.md). The protocol is unchanged.
+
+- **No self-wait after arriving:** a friend whose arrival the host's world waited for no longer slows its own world
+  until the host's answer comes back (the fade-in after a load door stalled: black screen, no sound).
+- **No load wait or follow during a fade:** for 1.5 s after a world load or a change of place, and while the
+  player's door fade runs (at most 5 s), the world isn't slowed for a load wait and the player isn't moved to follow
+  the group. Log: "Settling: the player's fade has lasted over 5 s ..." when a fade never seems to end.
+- **No follow to where we are:** a friend who took the same door as the leader isn't moved there again when the
+  follow countdown ends. Log: "Already at <name>'s place <space>; not following".
+- **Load doors with scripts aren't shared as uses:** using a scripted door that leads elsewhere (the Strip's gates)
+  no longer plays the door back in the other games (it took that player through the door too). Their quest
+  commands still go to the host.
+- **Weapon copies without scripts:** the weapons other players' characters and copies of NPCs hold no longer run the
+  original weapon's item script.
+- **Named NPCs keep their own roll:** a placed NPC with its own name, factions, packages or script whose look comes
+  from a levelled list (the Gomorrah cashier) isn't replaced by a copy of the host's roll any more (the copy lost its
+  name and dialogue). Creatures and anonymous spawners still are. Log: "... rolled differently in the host's game,
+  but its name, factions, packages or script are its own: ours stays".
+- **NPC states in smaller messages:** the host sends NPC states in messages of at most 20 NPCs (under 1,200 bytes),
+  so Steam keeps them unreliable and a lost one no longer holds up the others.
+- **No bleeding out during a load wait:** a downed player's bleed-out pauses while the host's world waits for
+  someone's load.
+
+Test state: written 2026-12-28 without a build (that session could neither build nor run the tests); unit tests
+added for the decisions (arriving friend, shared door uses, levelled rolls, message size, bleed-out pause). Needs
+the build, `nvcoop_tests` and a game for two.
