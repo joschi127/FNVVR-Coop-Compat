@@ -2783,10 +2783,13 @@ namespace coop
             m_sentNpcs[n.ref] = SentNpc{n, now};
             msg.npcs.push_back(n);
         }
-        if (!msg.npcs.empty())
+        // FNVVR-Coop-Compat: in messages of at most kNpcsPerUnreliableMessage (each under 1,200 bytes)
+        for (size_t first = 0; first < msg.npcs.size(); first += kNpcsPerUnreliableMessage)
         {
-            Bytes data = Encode(msg);
-            m_npcUpdatesSent += static_cast<uint32_t>(msg.npcs.size());
+            size_t end = std::min(msg.npcs.size(), first + kNpcsPerUnreliableMessage);
+            NpcStates part{msg.timeMs, msg.space, {msg.npcs.begin() + first, msg.npcs.begin() + end}};
+            Bytes data = Encode(part);
+            m_npcUpdatesSent += static_cast<uint32_t>(part.npcs.size());
             m_npcBytesSent += static_cast<uint32_t>(data.size());
             SendToJoined(data, false);
         }

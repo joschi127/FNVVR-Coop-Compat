@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync), the
-// WeatherState message (weather sync) and the ChosenLine message (chosen dialogue lines read aloud; protocol 79).
+// WeatherState message (weather sync) and the ChosenLine message (chosen dialogue lines read aloud; protocol 79);
+// kNpcsPerUnreliableMessage.
 
 #pragma once
 
@@ -263,6 +264,11 @@ namespace net
         float heading = 0;
     };
     constexpr size_t kMaxNpcsPerMessage = 40;
+    // FNVVR-Coop-Compat: NPC states are sent in messages of at most this many, so each stays under 1,200 bytes:
+    // Steam sends a bigger one reliably (a lost one then holds up everything after it), ENet in fragments that are
+    // lost together. Receivers take any count up to kMaxNpcsPerMessage, so the protocol is unchanged. Idea from Mojave
+    // Together 5.0.0 (Alatvian).
+    constexpr size_t kNpcsPerUnreliableMessage = 20;
     struct NpcState
     {
         uint32_t ref = 0;

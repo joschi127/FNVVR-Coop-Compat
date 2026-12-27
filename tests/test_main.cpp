@@ -4612,6 +4612,25 @@ TEST(script_blocks_are_read_from_compiled_scripts)
     CHECK(!coop::ScriptHasBlock(nullptr, 0, coop::kBlockOnActivate));
 }
 
+// FNVVR-Coop-Compat: a message of kNpcsPerUnreliableMessage NPC states (the biggest kind each) stays under 1,200
+// bytes (Steam's unreliable limit, with its one byte in front); one of kMaxNpcsPerMessage doesn't
+TEST(npc_state_messages_fit_unreliable_packets)
+{
+    net::NpcStates m{1000, 0x0016D9B5, {}};
+    for (size_t i = 0; i < net::kNpcsPerUnreliableMessage; ++i)
+    {
+        net::NpcState n;
+        n.ref = 0x00100000 + static_cast<uint32_t>(i);
+        n.flags = net::kNpcDead;
+        n.maxHealth = 100;
+        m.npcs.push_back(n);
+    }
+    CHECK(net::Encode(m).size() + 1 <= 1200);
+    while (m.npcs.size() < net::kMaxNpcsPerMessage)
+        m.npcs.push_back(m.npcs.front());
+    CHECK(net::Encode(m).size() + 1 > 1200);
+}
+
 // FNVVR-Coop-Compat: a scripted door that leads elsewhere (a load door) isn't shared as a use
 TEST(scripted_doors_leading_elsewhere_arent_shared)
 {
