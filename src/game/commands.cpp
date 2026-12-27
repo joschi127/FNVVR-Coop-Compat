@@ -1,5 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): PlayerFading.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): PlayerFading; uses of scripted doors
+// that lead elsewhere aren't shared (SharedScriptedUse).
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -672,6 +673,23 @@ namespace game
             return script && coop::ScriptHasBlock(script->data, script->info.dataLength, coop::kBlockOnActivate);
         }
 
+        // FNVVR-Coop-Compat: a door that leads elsewhere (a load door linked to another door; coop::ShareScriptedUse)
+        bool LeadsElsewhere(const TESObjectREFR* ref)
+        {
+            if (!ref || !ref->baseForm || ref->baseForm->typeID != kFormType_TESObjectDOOR)
+                return false;
+            using GetByTypeFn = const void*(__thiscall*)(const void* list, uint8_t type);
+            auto* teleport = static_cast<const ExtraTeleport*>(reinterpret_cast<GetByTypeFn>(addr::kExtraListGetByType)(
+                &ref->extraDataList, layout::kExtraTeleport));
+            return teleport && teleport->data && teleport->data->linkedDoor;
+        }
+
+        bool SharedScriptedUse(const TESObjectREFR* ref)
+        {
+            bool door = ref && ref->baseForm && ref->baseForm->typeID == kFormType_TESObjectDOOR;
+            return coop::ShareScriptedUse(door, LeadsElsewhere(ref));
+        }
+
         bool LockedAgainstPlayer(TESObjectREFR* ref);
 
         bool DoorTripEnding()
@@ -698,6 +716,12 @@ namespace game
                 return;
             }
             g_ownUseRef = ref;
+            if (!SharedScriptedUse(ref))  // FNVVR-Coop-Compat
+            {
+                LOG_DEBUG("Activations: %08X leads elsewhere: our use isn't shared (its quest commands go to the host)",
+                    ref->refID);
+                return;
+            }
             if (ref->baseForm->typeID != kFormType_BGSTalkingActivator && g_activations.size() < kMaxPendingActivations)
                 g_activations.push_back(ref->refID);
         }
@@ -973,8 +997,10 @@ namespace game
 
     bool UsedLikeActivator(const TESObjectREFR* ref)
     {
+        // FNVVR-Coop-Compat: a door leading elsewhere isn't played back (coop::ShareScriptedUse), even if sent by a
+        // build that still shares it
         return (ref && ref->baseForm && ref->baseForm->typeID == kFormType_TESObjectACTI) ||
-            ScriptedContainerOrDoor(ref);
+            (ScriptedContainerOrDoor(ref) && SharedScriptedUse(ref));
     }
 
     void SendQuestCommandsOf(std::function<bool(uint32_t)> hostRuns)

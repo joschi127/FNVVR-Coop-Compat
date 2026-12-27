@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): ShareScriptedUse.
 
 #pragma once
 
@@ -31,6 +32,12 @@ namespace coop
             return UseCommand::OursAlone;
         return UseCommand::AsUsual;
     }
+
+    // FNVVR-Coop-Compat: whether a use of a scripted container or door is shared with the other games. Not a door that
+    // leads elsewhere (a load door with a linked door, such as the Strip's gates): played back in another game, its
+    // script's own Activate took that player through the door, and the replay crashed there. Its script's quest
+    // commands still go to the host (not sent as a use: ForQuestCommand). Idea from Mojave Together 5.2.1 (Alatvian).
+    inline bool ShareScriptedUse(bool door, bool leadsElsewhere) { return !(door && leadsElsewhere); }
 
     constexpr uint16_t kBlockOnActivate = 2;
     inline bool ScriptHasBlock(const uint8_t* data, size_t size, uint16_t blockType)

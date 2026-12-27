@@ -4604,6 +4604,19 @@ TEST(script_blocks_are_read_from_compiled_scripts)
     CHECK(!coop::ScriptHasBlock(nullptr, 0, coop::kBlockOnActivate));
 }
 
+// FNVVR-Coop-Compat: a scripted door that leads elsewhere (a load door) isn't shared as a use
+TEST(scripted_doors_leading_elsewhere_arent_shared)
+{
+    CHECK(coop::ShareScriptedUse(false, false));
+    CHECK(coop::ShareScriptedUse(false, true));
+    CHECK(coop::ShareScriptedUse(true, false));
+    CHECK(!coop::ShareScriptedUse(true, true));
+    coop::QuestCommandFacts f;
+    f.friendGame = f.objectScript = f.hostQuest = true;
+    f.sentAsUse = false;
+    CHECK(coop::ForQuestCommand(f) == coop::QuestCommandHere::ToHost);
+}
+
 TEST(a_friends_object_scripts_quest_commands_go_to_the_host)
 {
     using coop::QuestCommandHere;
