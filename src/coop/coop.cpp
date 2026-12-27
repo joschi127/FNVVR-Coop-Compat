@@ -2792,7 +2792,8 @@ namespace coop
         for (size_t first = 0; first < msg.npcs.size(); first += kNpcsPerUnreliableMessage)
         {
             size_t end = std::min(msg.npcs.size(), first + kNpcsPerUnreliableMessage);
-            NpcStates part{msg.timeMs, msg.space, {msg.npcs.begin() + first, msg.npcs.begin() + end}};
+            NpcStates part{msg.timeMs, msg.space, std::vector<NpcState>(
+                msg.npcs.begin() + static_cast<ptrdiff_t>(first), msg.npcs.begin() + static_cast<ptrdiff_t>(end))};
             Bytes data = Encode(part);
             m_npcUpdatesSent += static_cast<uint32_t>(part.npcs.size());
             m_npcBytesSent += static_cast<uint32_t>(data.size());
