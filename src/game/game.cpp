@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host).
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script.
 
 #include "game/game.h"
 #include "game/internal.h"
@@ -550,6 +550,10 @@ namespace game
             w->criticalEffect = nullptr;
             w->enchantable.enchantItem = nullptr;
             w->limbDamageMult = 0;
+            // FNVVR-Coop-Compat: no item script on the copy a character only shows: its OnAdd / OnEquip / OnFire ran
+            // on our copies of characters (a mod's script that expects a player's container could crash). Idea from
+            // Mojave Together 5.0.2 (Alatvian).
+            w->scritpable.script = nullptr;
             if (w->projectile)
             {
                 BGSProjectile* harmless = HarmlessProjectile(w->projectile);
