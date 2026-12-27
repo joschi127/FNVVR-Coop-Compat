@@ -5375,6 +5375,7 @@ TEST(the_world_waits_until_everyone_has_loaded)
     CHECK(host.Frozen() && host.FrozenFor() == a.MyPlayerId());
     CHECK(RunUntil({&host, &a}, [&] { return a.Frozen(); }));
     a.LoadedHostSave();
+    CHECK(!a.Frozen());  // FNVVR-Coop-Compat: an arriving friend doesn't wait for itself until the host answers
     CHECK(RunUntil({&host, &a}, [&] { return !host.Frozen() && !a.Frozen(); }));
     host.ShareSave("Quicksave.fos", true);
     CHECK(host.Frozen());

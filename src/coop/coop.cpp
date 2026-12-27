@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
-// read aloud (ChosenLine).
+// read aloud (ChosenLine); an arriving friend no longer waits for itself (SendArrived).
 
 #include "coop/coop.h"
 
@@ -3430,6 +3430,11 @@ namespace coop
         {
             Writer w(MsgType::Arrived);
             m_net->Send(1, w.Take(), true);
+            // FNVVR-Coop-Compat: the host's world waited for us; don't wait for ourselves until its Freeze{false}
+            // comes back (our game stood still right after the loading screen, which stalls the fade-in). If it still
+            // waits for someone else, its next Freeze names them. Idea from Mojave Together 5.0.4 (Alatvian).
+            if (m_frozen && m_frozenFor == m_myId)
+                m_frozen = false;
         }
         else if (m_role == Role::Host)
         {
