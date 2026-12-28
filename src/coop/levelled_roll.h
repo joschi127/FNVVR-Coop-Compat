@@ -16,8 +16,6 @@ namespace coop
         return hostRoll == ourRoll ? RollMatch::Same : RollMatch::Different;
     }
 
-    inline uint32_t MakeCopyFrom(uint32_t base, uint32_t hostRoll) { return hostRoll ? hostRoll : base; }
-
     // FNVVR-Coop-Compat: whether a guest switches its own reference off for a copy of the host's roll when the two
     // rolled differently. Creatures and anonymous spawners (an NPC with no name of its own that takes its base data,
     // factions, AI packages and script from its levelled list) do. A placed NPC with its own name, factions, packages
@@ -28,5 +26,19 @@ namespace coop
     inline bool ShouldSwapRerolled(bool npc, uint16_t templateFlags, bool ownName)
     {
         return !npc || ((templateFlags & kAnonymousSpawnerTemplate) == kAnonymousSpawnerTemplate && !ownName);
+    }
+
+    struct CopyRecipe
+    {
+        uint32_t from = 0;
+        uint32_t withRoll = 0;
+    };
+    inline CopyRecipe MakeCopyFrom(uint32_t base, uint32_t hostRoll, bool baseTakesFromList)
+    {
+        if (!hostRoll)
+            return {base, 0};
+        if (base && baseTakesFromList)
+            return {base, hostRoll};
+        return {hostRoll, 0};
     }
 }

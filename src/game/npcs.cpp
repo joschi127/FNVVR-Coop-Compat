@@ -159,11 +159,11 @@ namespace game
             uint32_t ref = RefId(actor);
             coop::Pose at;
             uint32_t base = 0;
+            BaseInfo b = DescribeBase(actor);
             if (net::IsMadeWhilePlaying(ref))
-            {
-                BaseInfo b = DescribeBase(actor);
                 base = b.leveledBase ? b.leveledBase : b.base;
-            }
+            else if (b.leveledBase && !net::IsMadeWhilePlaying(b.leveledBase))
+                base = b.leveledBase;
             if (actor == Player() || standIns.IsStandIn(actor) || !net::IsSharedRef(ref) || !IsEnabled(actor) ||
                 (net::IsMadeWhilePlaying(ref) && (!base || net::IsMadeWhilePlaying(base))))
             {
@@ -1521,7 +1521,7 @@ namespace game
         look.distance = std::hypot(pose.x - myPose.x, pose.y - myPose.y);
         look.range = (std::min)(m_resyncRange, ShowDistance());
         look.missingForMs = now - since->second;
-        look.canMake = coop::MakeCopyFrom(npc.base, npc.rolled) != 0;
+        look.canMake = coop::MakeCopyFrom(npc.base, npc.rolled, false).from != 0;
         look.roomForCopies = m_made.size() < coop::kMaxNpcs;
         if (!coop::ShouldMakeMissing(look))
             return false;
@@ -1530,7 +1530,7 @@ namespace game
         ++m_missingMade;
         LOG_INFO("NPCs: the host's %08X, %.0f units from us, isn't in our game (its place isn't loaded here, for %u "
             "ms); making a copy of it from %08X", ref, look.distance, look.missingForMs,
-            coop::MakeCopyFrom(npc.base, npc.rolled));
+            coop::MakeCopyFrom(npc.base, npc.rolled, false).from);
         return false;
     }
 
@@ -1553,7 +1553,20 @@ namespace game
         if (m_made.size() >= coop::kMaxNpcs || !coop::IsDue(now, m_nextMakeAt))
             return nullptr;
         m_nextMakeAt = now + kMakeEveryMs;
-        uint32_t from = coop::MakeCopyFrom(npc.base, npc.rolled);
+        constexpr bool kBuildLevelledCopies = false;
+        coop::CopyRecipe recipe = coop::MakeCopyFrom(npc.base, npc.rolled,
+            kBuildLevelledCopies && TakesFromLevelledList(npc.base));
+        uint32_t from = recipe.from;
+        if (recipe.withRoll)
+        {
+            from = LevelledBaseFor(recipe.from, recipe.withRoll);
+            if (!from)
+            {
+                LOG_WARN("NPCs: couldn't build %08X with the host's roll %08X; making the copy of the roll alone",
+                    recipe.from, recipe.withRoll);
+                from = recipe.withRoll;
+            }
+        }
         TESObjectREFR* actor = TakeParked(from);
         bool reused = actor != nullptr;
         if (!actor)
