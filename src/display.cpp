@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): a partial take-over of the INI
+// reading is undone by the exact import slots (PutBack).
 
 #include "display.h"
 
@@ -62,7 +64,9 @@ namespace display
             return g_writeString(section, key, value, file);
         }
 
-        void* PatchImport(const char* dll, const char* function, void* replacement)
+        // FNVVR-Coop-Compat: slot, when given, gets the import slot that was changed, so that it can be put back
+        // (PutBack): looking it up again by the original function no longer finds it once it holds ours
+        void* PatchImport(const char* dll, const char* function, void* replacement, uintptr_t** slot = nullptr)
         {
             auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleA(nullptr));
             auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
@@ -83,10 +87,24 @@ namespace display
                     VirtualProtect(&thunk->u1.Function, sizeof(void*), PAGE_READWRITE, &old);
                     thunk->u1.Function = reinterpret_cast<uintptr_t>(replacement);
                     VirtualProtect(&thunk->u1.Function, sizeof(void*), old, &old);
+                    if (slot)
+                        *slot = reinterpret_cast<uintptr_t*>(&thunk->u1.Function);
                     return target;
                 }
             }
             return nullptr;
+        }
+
+        // FNVVR-Coop-Compat: puts the original function back into the import slot PatchImport changed
+        void PutBack(uintptr_t* slot, void* original)
+        {
+            if (!slot || !original)
+                return;
+            DWORD old;
+            if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old))
+                return;
+            *slot = reinterpret_cast<uintptr_t>(original);
+            VirtualProtect(slot, sizeof(void*), old, &old);
         }
 
         BOOL CALLBACK FindWindowOfOurs(HWND window, LPARAM found)
@@ -102,20 +120,21 @@ namespace display
 
     void Install()
     {
+        // FNVVR-Coop-Compat: the slots changed, so that a partial take-over is undone exactly. Looking the slots up
+        // again by the original functions (as before) found none of them, and the hooks that did go in stayed: the
+        // game then always read bFull Screen as 0 and stayed windowed. Idea from Mojave Together 5.0.0 (Alatvian).
+        uintptr_t* slots[3] = {};
         g_getString = reinterpret_cast<decltype(g_getString)>(
-            PatchImport("KERNEL32.dll", "GetPrivateProfileStringA", reinterpret_cast<void*>(GetString)));
+            PatchImport("KERNEL32.dll", "GetPrivateProfileStringA", reinterpret_cast<void*>(GetString), &slots[0]));
         g_getInt = reinterpret_cast<decltype(g_getInt)>(
-            PatchImport("KERNEL32.dll", "GetPrivateProfileIntA", reinterpret_cast<void*>(GetInt)));
+            PatchImport("KERNEL32.dll", "GetPrivateProfileIntA", reinterpret_cast<void*>(GetInt), &slots[1]));
         g_writeString = reinterpret_cast<decltype(g_writeString)>(
-            PatchImport("KERNEL32.dll", "WritePrivateProfileStringA", reinterpret_cast<void*>(WriteString)));
+            PatchImport("KERNEL32.dll", "WritePrivateProfileStringA", reinterpret_cast<void*>(WriteString), &slots[2]));
         if (!g_getString || !g_getInt || !g_writeString)
         {
-            if (g_getString)
-                PatchImport("KERNEL32.dll", "GetPrivateProfileStringA", reinterpret_cast<void*>(g_getString));
-            if (g_getInt)
-                PatchImport("KERNEL32.dll", "GetPrivateProfileIntA", reinterpret_cast<void*>(g_getInt));
-            if (g_writeString)
-                PatchImport("KERNEL32.dll", "WritePrivateProfileStringA", reinterpret_cast<void*>(g_writeString));
+            PutBack(slots[0], reinterpret_cast<void*>(g_getString));
+            PutBack(slots[1], reinterpret_cast<void*>(g_getInt));
+            PutBack(slots[2], reinterpret_cast<void*>(g_writeString));
             LOG_WARN("Display: couldn't take over the game's INI reading (another mod has?); full screen left as is");
             g_done = true;
             return;
