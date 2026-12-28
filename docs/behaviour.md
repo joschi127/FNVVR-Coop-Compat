@@ -430,9 +430,10 @@ built 2026-12-26, not tested (needs a game that stops).
 
 ## Fixes taken from Mojave Together (experimental branch)
 
-Branch `exp/mojave-together-fixes` only. Ideas from Alatvian's Mojave Together 5.x (a modified New Vegas Co-op),
-written again for this code base from its changelog; analysis and what was left out:
-[mojave-together-analysis.md](mojave-together-analysis.md). The protocol is unchanged.
+Branch `exp/mojave-together-fixes` only, which is also on upstream 0.1.13 (protocol 88, see "Chosen dialogue lines
+read aloud"). Ideas from Alatvian's Mojave Together 5.x (a modified New Vegas Co-op), written again for this code
+base from its changelog and, for the later ones, checked in its DLL; analysis and what was left out:
+[mojave-together-analysis.md](mojave-together-analysis.md). None of them changes the protocol.
 
 - **No self-wait after arriving:** a friend whose arrival the host's world waited for no longer slows its own world
   until the host's answer comes back (the fade-in after a load door stalled: black screen, no sound).
@@ -475,5 +476,5 @@ written again for this code base from its changelog; analysis and what was left 
   they stayed and the game always started windowed).
 
 Test state: written 2026-12-28 without a build (that session could neither build nor run the tests); unit tests
-added for the decisions (arriving friend, shared door uses, levelled rolls, message size, bleed-out pause). Needs
-the build, `nvcoop_tests` and a game for two.
+added for the decisions (arriving friend, shared door uses, levelled rolls, message size, bleed-out pause, quick
+reconnect). Needs the build, `nvcoop_tests` and a game for two.
