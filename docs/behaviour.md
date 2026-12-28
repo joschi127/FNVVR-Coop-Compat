@@ -453,6 +453,12 @@ written again for this code base from its changelog; analysis and what was left 
   so Steam keeps them unreliable and a lost one no longer holds up the others.
 - **No bleeding out during a load wait:** a downed player's bleed-out pauses while the host's world waits for
   someone's load.
+- **A quick reconnect replaces the old connection:** a player who joins again (same name, same address or Steam
+  account) while the host still has the old connection open (the game crashed, or left and came back within the
+  network timeout) no longer shows up twice: the host closes the old connection ("Replaced by your new connection")
+  before welcoming the new one. Log: "<name> reconnected before the old connection <n> closed; replacing it". Two
+  players with the same name on the same PC or behind the same address would replace each other; give them different
+  names.
 
 Test state: written 2026-12-28 without a build (that session could neither build nor run the tests); unit tests
 added for the decisions (arriving friend, shared door uses, levelled rolls, message size, bleed-out pause). Needs

@@ -1,11 +1,13 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
 // read aloud (ChosenLine); an arriving friend no longer waits for itself (SendArrived); NPC states in messages of at
-// most kNpcsPerUnreliableMessage; no bleeding out while the world waits (CheckDowned).
+// most kNpcsPerUnreliableMessage; no bleeding out while the world waits (CheckDowned); a quick reconnect replaces the
+// old connection (WelcomePlayer).
 
 #include "coop/coop.h"
 
 #include "coop/clock.h"
+#include "coop/reconnect.h"
 
 #include "log.h"
 #include "net/both.h"
@@ -2284,6 +2286,17 @@ namespace coop
 
     void Coop::WelcomePlayer(PeerId peer, Player& player)
     {
+        // FNVVR-Coop-Compat: the same player back before the old connection closed replaces it (coop/reconnect.h)
+        std::vector<PeerId> replaced;
+        for (const auto& [otherPeer, other] : m_players)
+            if (otherPeer != peer && IsReconnectOf(other.name, other.from, player.name, player.from))
+                replaced.push_back(otherPeer);
+        for (PeerId old : replaced)
+        {
+            LOG_INFO("%s reconnected before the old connection %u closed; replacing it", player.name.c_str(), old);
+            Kick(old, "Replaced by your new connection");
+        }
+
         size_t joined = 0;
         for (auto& [_, p] : m_players)
             joined += p.joined;

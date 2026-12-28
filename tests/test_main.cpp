@@ -29,6 +29,7 @@
 #include "coop/talk_hold.h"  // FNVVR-Coop-Compat
 #include "coop/seat_follow.h"  // FNVVR-Coop-Compat
 #include "coop/resync.h"  // FNVVR-Coop-Compat
+#include "coop/reconnect.h"  // FNVVR-Coop-Compat
 #include "coop/face_tone.h"
 #include "coop/clock.h"
 #include "coop/control_prompt.h"
@@ -9129,4 +9130,40 @@ TEST(rtm_ini_read_as_real_time_menus_reads_it)
     CHECK(coop::RtmPausingMenus("").empty());
     CHECK(coop::RtmTurnOffPausing("").empty());
     CHECK(coop::RtmMenusInWords({"bPausePipBoy", "bPauseBarter", "bPauseVATS"}) == "the Pip-Boy, trading and VATS");
+}
+
+// FNVVR-Coop-Compat: a quick reconnect replaces the old connection (Mojave Together 1.0.0)
+TEST(a_quick_reconnect_replaces_the_old_connection)
+{
+    CHECK(coop::IsReconnectOf("Buddy", "127.0.0.1", "Buddy", "127.0.0.1"));
+    CHECK(coop::IsReconnectOf("Buddy", "steam:76561190000000001", "Buddy", "steam:76561190000000001"));
+    CHECK(!coop::IsReconnectOf("Buddy", "127.0.0.1", "Buddy", "10.0.0.2"));   // another PC with the same name
+    CHECK(!coop::IsReconnectOf("Buddy", "127.0.0.1", "Pal", "127.0.0.1"));    // another player on the same PC
+    CHECK(!coop::IsReconnectOf("", "127.0.0.1", "", "127.0.0.1"));
+    CHECK(!coop::IsReconnectOf("Buddy", "", "Buddy", ""));
+
+    coop::Coop host, old, again, other;
+    CHECK(host.Host(kTestPort, "Host"));
+    CHECK(old.Join("127.0.0.1", kTestPort, "Buddy"));
+    CHECK(RunUntil({&host, &old}, [&] { return old.GetFriendState() == coop::FriendState::Joined; }));
+    CHECK(other.Join("127.0.0.1", kTestPort, "Pal"));
+    CHECK(RunUntil({&host, &old, &other}, [&] { return other.GetFriendState() == coop::FriendState::Joined; }));
+    // The old connection is still open (no bye, no timeout) when the same player joins again
+    CHECK(again.Join("127.0.0.1", kTestPort, "Buddy"));
+    CHECK(RunUntil({&host, &old, &again, &other}, [&] {
+        return again.GetFriendState() == coop::FriendState::Joined && old.GetFriendState() == coop::FriendState::Rejected;
+    }));
+    CHECK(old.TakeRejectReason().find("Replaced") != std::string::npos);
+    size_t joined = 0, buddies = 0;
+    for (const auto& [peer, p] : host.Players())
+    {
+        joined += p.joined;
+        buddies += p.joined && p.name == "Buddy";
+    }
+    CHECK(joined == 2 && buddies == 1);
+    CHECK(other.GetFriendState() == coop::FriendState::Joined);
+    other.Stop();
+    again.Stop();
+    old.Stop();
+    host.Stop();
 }
