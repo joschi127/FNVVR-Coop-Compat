@@ -38,6 +38,10 @@ namespace coop
     // script's own Activate took that player through the door, and the replay crashed there. Its script's quest
     // commands still go to the host (not sent as a use: ForQuestCommand). Idea from Mojave Together 5.2.1 (Alatvian).
     inline bool ShareScriptedUse(bool door, bool leadsElsewhere) { return !(door && leadsElsewhere); }
+    inline UseCommand ForUseConversation(bool replaying, bool ownUse)
+    {
+        return replaying ? UseCommand::NotHere : ownUse ? UseCommand::OursAlone : UseCommand::AsUsual;
+    }
 
     constexpr uint16_t kBlockOnActivate = 2;
     inline bool ScriptHasBlock(const uint8_t* data, size_t size, uint16_t blockType)

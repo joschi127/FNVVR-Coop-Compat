@@ -210,8 +210,9 @@ How it works:
 
 The settings are written into the file when it is first made, otherwise add them by hand.
 
-**Protocol:** the feature changes the timing between players, so the network protocol version is now 79 (upstream:
-78). Players with different builds cannot join each other (the existing version check refuses them); everyone needs
+**Protocol:** the feature changes the timing between players, so the network protocol version is upstream's
+plus one: 88 since upstream 0.1.12 (upstream: 87; it was 79 on upstream 0.1.11's 78). The fork's own messages
+(`PlayerArms`, `WeatherState`, `ChosenLine`) are numbered 200 to 202 since then, as upstream 0.1.12 took 80 to 82. Players with different builds cannot join each other (the existing version check refuses them); everyone needs
 this build.
 
 The log (`NVCoop.log`) has one line, with the tick (`GetTickCount`, ms), for each step: `click held`, `ChosenLine

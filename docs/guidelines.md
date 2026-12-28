@@ -37,7 +37,8 @@ This repository is under the New Vegas Co-op licence (`LICENSE`), not FNVVR's zl
   build; upstream releases arrive as one commit per version, merge them into `vr-compat`.
 - Version string: upstream version plus `+fnvvr.<n>` (`src/version.h`), so logs show a modified build. The plugin
   version number stays upstream's; the network protocol too, except when a change needs every player on this build
-  (then it is raised and noted in behaviour.md; protocol 79 since chosen dialogue lines are read aloud).
+  (then it is raised and noted in behaviour.md; since chosen dialogue lines are read aloud it is upstream's plus
+  one, 88 on upstream 0.1.12). The fork's own message types are numbered from 200 on, away from upstream's.
 - Both players need the identical `NVCoop.dll` (co-op compares NVSE plugins between players).
 - No AI attribution in commits or pull requests; commits are authored by the repository owner.
 - Coordination with Zyrcxies (issues, pull requests) is the repository owner's decision. Fixes that help every
