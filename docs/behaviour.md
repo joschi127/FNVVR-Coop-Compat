@@ -443,6 +443,9 @@ written again for this code base from its changelog; analysis and what was left 
 - **Load doors with scripts aren't shared as uses:** using a scripted door that leads elsewhere (the Strip's gates)
   no longer plays the door back in the other games (it took that player through the door too). Their quest
   commands still go to the host.
+- **A played-back use isn't our door trip:** while a friend's use of a door or activator is played back in our game
+  (as our player), it is no longer noted as a door our player took (upstream 0.1.12's split zones would otherwise
+  treat it as our own trip).
 - **Weapon copies without scripts:** the weapons other players' characters and copies of NPCs hold no longer run the
   original weapon's item script.
 - **Named NPCs keep their own roll:** a placed NPC with its own name, factions, packages or script whose look comes

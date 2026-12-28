@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): PlayerFading; uses of scripted doors
-// that lead elsewhere aren't shared (SharedScriptedUse).
+// that lead elsewhere aren't shared (SharedScriptedUse); a played-back use isn't noted as our door trip.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -733,7 +733,10 @@ namespace game
             auto** args = static_cast<void**>(parameters);
             auto* ref = args ? static_cast<TESObjectREFR*>(args[0]) : nullptr;
             auto* who = args ? static_cast<TESObjectREFR*>(args[1]) : nullptr;
-            NoteDoorUse(ref, who);
+            // FNVVR-Coop-Compat: not while a friend's use is played back here (it activates as our player): it isn't
+            // our door trip. Idea from Mojave Together 5.2.1 (Alatvian), checked in its DLL.
+            if (!g_holdPlayerEffects)
+                NoteDoorUse(ref, who);
             if (!g_keepActivations || g_scriptActivating || g_holdPlayerEffects || !ref || !who || who != Player() ||
                 (ref->refID >> 24) == 0xFF || !(IsActivator(ref) || ScriptedContainerOrDoor(ref)) ||
                 LockedAgainstPlayer(ref))
