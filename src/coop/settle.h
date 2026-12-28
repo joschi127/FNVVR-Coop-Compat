@@ -13,6 +13,8 @@ namespace coop
     // the change of place. The grace also runs from the fade's end: the fade out ends one frame before the game moves the
     // player, and a world slowed in that frame hung the game (its physics had a whole frame to catch up in steps 10000
     // times smaller, too small to change its clock). A fade over kLongestFadeMs (another mod's) stops counting.
+    // An open menu counts too, with the grace after it: menus fade in and out with the game's time, so in a slowed world
+    // a message box or the barter menu stayed invisible over a blurred picture (headset session h31, run c129).
     // The fade idea is from Mojave Together 5.0.3 and 5.0.4 (Alatvian).
     class Settle
     {
@@ -22,8 +24,10 @@ namespace coop
         void Restart(uint32_t now) { m_until = now + kGraceMs; }
 
         // Call once a frame or more; space 0: our place isn't known.
-        bool Settling(uint32_t now, uint32_t space, bool fading)
+        bool Settling(uint32_t now, uint32_t space, bool fading, bool menu = false)
         {
+            if (menu)
+                Restart(now);
             if (space && space != m_space)
             {
                 m_space = space;
@@ -44,7 +48,7 @@ namespace coop
                     Restart(now);
                 m_fading = m_fadeTooLong = false;
             }
-            return !IsDue(now, m_until);
+            return menu || !IsDue(now, m_until);
         }
         bool FadeTooLong() const { return m_fadeTooLong; }
 

@@ -444,6 +444,11 @@ base from its changelog and, for the later ones, checked in its DLL; analysis an
   waits goes through at normal speed; the wait goes on 1.5 s after the arrival. Log: "Settling: the player's fade has
   lasted over 5 s ..." when a fade never seems to end. (The first version slowed the world again between the fade out
   and the change of place, and the game hung for good.)
+- **No load wait while a menu is open:** while the player has a menu open (dialogue, barter, a message box ...) and for
+  1.5 s after it closes, the world isn't slowed for a load wait. Menus fade in and out with the game's time: in the
+  slowed world a message box stayed invisible over a blurred picture until the wait ended (up to 60 s; headset session
+  h31, run c129), and a closed one didn't go away. The price: the world around that player runs on meanwhile, as it
+  does in menus in co-op anyway.
 - **No follow to where we are:** a friend who took the same door as the leader isn't moved there again when the
   follow countdown ends. Log: "Already at <name>'s place <space>; not following".
 - **Load doors with scripts aren't shared as uses:** using a scripted door that leads elsewhere (the Strip's gates)

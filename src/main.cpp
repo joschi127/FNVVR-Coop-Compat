@@ -115,7 +115,8 @@
     bool g_loadWatch = false;
     bool g_worldLoaded = false;
 
-    // FNVVR-Coop-Compat: no load wait or group follow while the game goes through a door or fades in (coop/settle.h).
+    // FNVVR-Coop-Compat: no load wait or group follow while the game goes through a door, fades in or has a menu open
+    // (coop/settle.h).
     // Slowing the world or moving the player meanwhile left the screen black and the sound muted, or hung the game.
     coop::Settle g_settle;
     bool Settling(uint32_t now)
@@ -123,7 +124,7 @@
         coop::Pose me;
         bool known = game::GetPose(game::Player(), me);
         bool tooLongBefore = g_settle.FadeTooLong();
-        bool settling = g_settle.Settling(now, known ? me.space : 0, game::PlayerFading());
+        bool settling = g_settle.Settling(now, known ? me.space : 0, game::PlayerFading(), game::InMenu());
         if (g_settle.FadeTooLong() && !tooLongBefore)
             LOG_WARN("Settling: the player's fade has lasted over %u s; no longer waiting for it",
                 coop::Settle::kLongestFadeMs / 1000);
@@ -2389,7 +2390,8 @@ namespace
 
     void UpdateFreeze(uint32_t now)
     {
-        // FNVVR-Coop-Compat: not while the game goes through a door or fades in after it or a load (Settling)
+        // FNVVR-Coop-Compat: not while the game goes through a door, fades in after it or a load, or has a menu open
+        // (Settling)
         bool settling = Settling(now);
         bool frozen = g_coop.InGame() && g_coop.Frozen() && !settling;
         if (frozen && coop::IsDue(now, g_nextFreezeNotice))

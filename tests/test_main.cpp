@@ -6404,6 +6404,24 @@ TEST(whoever_is_still_on_the_way_isnt_frozen)
 }
 
 // FNVVR-Coop-Compat
+TEST(a_load_wait_does_not_slow_the_world_while_a_menu_is_open)
+{
+    constexpr uint32_t kGrace = coop::Settle::kGraceMs;
+    coop::Settle s;
+    uint32_t now = 100000;
+    s.Settling(now, 7, false);
+    now += kGrace + 100;
+    CHECK(!s.Settling(now, 7, false, false));
+    // Menus fade in with the game's time: a menu open for long keeps the world going
+    CHECK(s.Settling(now, 7, false, true));
+    now += 60000;
+    CHECK(s.Settling(now, 7, false, true));
+    // and out: a grace after it, then the wait may slow the world again
+    CHECK(s.Settling(now + 16, 7, false, false));
+    CHECK(s.Settling(now + kGrace - 100, 7, false, false));
+    CHECK(!s.Settling(now + kGrace + 100, 7, false, false));
+}
+
 TEST(a_load_wait_holds_off_over_the_whole_door_trip)
 {
     constexpr uint32_t kGrace = coop::Settle::kGraceMs, kLongest = coop::Settle::kLongestFadeMs;
