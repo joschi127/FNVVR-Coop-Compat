@@ -152,10 +152,37 @@
     bool g_startSoon = false;
     std::vector<uint32_t> g_leftoverCharacters;  // FNVVR-Coop-Compat: co-op characters left in the save, to remove
 
+    // FNVVR-Coop-Compat: upstream 0.1.13's, moved up here unchanged so that RemoveLeftoverCharacters can call it too
+    void StopFightsWithNoOne(const std::vector<uint32_t>& leftover)
+    {
+        if (g_coop.GetRole() == coop::Role::None)
+            return;
+        int fighting = 0, forced = 0;
+        std::vector<uint32_t> stopped = game::StopFightsWithNoTarget(fighting, forced, leftover);
+        if (stopped.empty())
+        {
+            LOG_DEBUG("Load: %d nearby actors fighting, all with someone to fight", fighting);
+            return;
+        }
+        std::string ids;
+        for (size_t i = 0; i < stopped.size() && i < 8; ++i)
+        {
+            char id[12];
+            snprintf(id, sizeof(id), i ? " %08X" : "%08X", stopped[i]);
+            ids += id;
+        }
+        LOG_INFO("Load: stopped %zu fight(s) that came back with no one to fight (%s%s; %d fighting in all; %d needed "
+            "their stop flag set directly)", stopped.size(), ids.c_str(), stopped.size() > 8 ? " ..." : "", fighting,
+            forced);
+    }
+
     void RemoveLeftoverCharacters()
     {
         std::vector<uint32_t> leftover;
         leftover.swap(g_leftoverCharacters);
+        // Fights with them were stopped as the save loaded (upstream 0.1.13), but enemies pick a new target right
+        // away and may have picked one of them again since: stopped again right before they go, as upstream does
+        StopFightsWithNoOne(leftover);
         size_t removed = 0;
         for (uint32_t id : leftover)
         {
@@ -1111,29 +1138,6 @@ namespace
         }
         g_waitingForIntro = false;
         StartCoop();
-    }
-
-    void StopFightsWithNoOne(const std::vector<uint32_t>& leftover)
-    {
-        if (g_coop.GetRole() == coop::Role::None)
-            return;
-        int fighting = 0, forced = 0;
-        std::vector<uint32_t> stopped = game::StopFightsWithNoTarget(fighting, forced, leftover);
-        if (stopped.empty())
-        {
-            LOG_DEBUG("Load: %d nearby actors fighting, all with someone to fight", fighting);
-            return;
-        }
-        std::string ids;
-        for (size_t i = 0; i < stopped.size() && i < 8; ++i)
-        {
-            char id[12];
-            snprintf(id, sizeof(id), i ? " %08X" : "%08X", stopped[i]);
-            ids += id;
-        }
-        LOG_INFO("Load: stopped %zu fight(s) that came back with no one to fight (%s%s; %d fighting in all; %d needed "
-            "their stop flag set directly)", stopped.size(), ids.c_str(), stopped.size() > 8 ? " ..." : "", fighting,
-            forced);
     }
 
     void OnWorldLoaded()
