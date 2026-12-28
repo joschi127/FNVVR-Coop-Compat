@@ -62,7 +62,8 @@ namespace game
         // FNVVR-Coop-Compat: our player's explosion, and a hit the game's hit event reported on our copy of hostRef
         void NoteOwnExplosion(uint32_t space, float x, float y, float z, uint32_t now);
         void NoteReportedHit(uint32_t hostRef, float damage, uint32_t now);
-        struct ExplosionHit { uint32_t hostRef; float damage; };
+        // killed: our copy died of it (upstream 0.1.12's friend kills: the host's NPC dies too)
+        struct ExplosionHit { uint32_t hostRef; float damage; bool killed; };
         std::vector<ExplosionHit> TakeExplosionHits() { return std::move(m_explosionHitsDue); }
         TESObjectREFR* BodyOf(uint32_t hostRef, uint32_t now) const;
 

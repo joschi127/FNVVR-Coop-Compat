@@ -404,7 +404,8 @@ guest's copy kept its lower health until it died there. Now:
 - **The guest's explosion damage is sent:** for 1.5 seconds after one of the guest's own explosions, the health a copy
   within 1000 units of it loses (also when it dies) is added up for half a second, the damage the hit event reported
   for it in that time is taken off, and the rest (at least 1 point) is sent to the host as the guest's hit, as any
-  other. Log (debug): "NPCs: our explosion took <n> health from our copy of <ref> that the hit event didn't report;
+  other; when the copy died of it, the hit says so, so that upstream 0.1.12's friend kills let the host's NPC die
+  too. Log (debug): "NPCs: our explosion took <n> health from our copy of <ref> that the hit event didn't report;
   sending it to the host"; every 30 s a count.
 - **Host wins on health:** a copy whose health stays off the host's NPC's for `HealthMatchSeconds` is set to the
   host's (not while explosion damage is still being added up). Log (debug): "... had health <n>, the host's <n> ...;

@@ -1392,7 +1392,7 @@ namespace game
         float damage = e.boom.Settle(now);
         if (damage > 0 && m_explosionHitsDue.size() < coop::kMaxNpcs)
         {
-            m_explosionHitsDue.push_back({ref, damage});
+            m_explosionHitsDue.push_back({ref, damage, IsDead(actor)});
             ++m_explosionHitsSent;
             m_explosionDamageSent += damage;
             LOG_DEBUG("NPCs: our explosion took %.1f health from our copy of %08X that the hit event didn't report; "

@@ -2718,7 +2718,7 @@ namespace
             g_npcs.Update(g_coop, now, me, g_standIns);
             for (const game::Npcs::ExplosionHit& hit : g_npcs.TakeExplosionHits())  // FNVVR-Coop-Compat
             {
-                g_coop.ReportHit(hit.hostRef, hit.damage);
+                g_coop.ReportHit(hit.hostRef, hit.damage, hit.killed);
                 g_tally.sent.Add(hit.damage);
             }
             g_npcs.CheckDesyncs(g_coop, now, me);
