@@ -373,6 +373,10 @@ namespace game::layout
     constexpr uintptr_t kCellAttachStart = 0x00552970;
     constexpr uintptr_t kCellAttachFinish = 0x0054BCF0;
     constexpr uintptr_t kCellDetach = 0x00552BD0;
+    // FNVVR-Coop-Compat: portal_graph.cpp; the call in kCellAttachStart, the scene node's function and its field
+    constexpr uintptr_t kCellAttachSetGraphCall = 0x00552AAC;
+    constexpr uintptr_t kSetPortalGraph = 0x00B5DDF0;
+    constexpr uint32_t kSceneNodePortalGraph = 0x1E0;
     constexpr uintptr_t kCellNode = 0x00545CF0;
     constexpr uintptr_t kNodeAfterAttach = 0x00A5A040;
     constexpr uintptr_t kNodeIsUpdated = 0x00453470;

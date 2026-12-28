@@ -509,6 +509,11 @@ base from its changelog and, for the later ones, checked in its DLL; analysis an
 - **Far cells: no read of a deleted cell:** letting go of a far cell outside the worldspace the host is in deletes
   it; the log line after that read the deleted cell's state. It now logs the state from before ("let go (was state
   <n>)").
+- **Far cells: the lamps indoors stay on:** while the host is in an interior and a friend is elsewhere, the host's
+  game attaches the cells around that friend ("Far cells", "Far interiors"). The game's attach function also makes
+  the new cell's portal graph the world's, which dropped every lamp of the interior the host was in, until it was
+  entered again: the room went dark, and a dialogue in it, which has a light of its own with some weather mods,
+  looked much brighter than the room. Cells attached for friends now leave the portal graph alone.
 - **Borderless window, partial take-over undone:** when co-op can take over only part of the game's INI reading
   for the borderless window (another mod hooked the rest; log "Display: couldn't take over the game's INI
   reading"), the parts it did take over are now put back, so full screen really is left as the game has it (before,

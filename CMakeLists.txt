@@ -103,6 +103,7 @@ add_library(NVCoop SHARED
     src/game/talk_hold.cpp
     src/game/timed_autosave.cpp
     src/game/level_catch_up.cpp
+    src/game/portal_graph.cpp
     src/game/containers.cpp
     src/game/items.cpp
     src/game/quests.cpp

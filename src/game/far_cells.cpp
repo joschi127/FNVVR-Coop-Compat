@@ -1,6 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): LetGo no longer reads a cell it
-// deleted.
+// deleted; attaching keeps the portal graph (KeepPortalGraph).
 
 #include "game/far_cells.h"
 
@@ -9,6 +9,7 @@
 #include "game/addresses.h"
 #include "game/game.h"
 #include "game/far_interior.h"
+#include "game/portal_graph.h"  // FNVVR-Coop-Compat
 #include "log.h"
 
 #include <windows.h>
@@ -197,6 +198,7 @@ namespace game
             return why = "no scene root", false;
         {
             HavokHold hold;
+            KeepPortalGraph keep;  // FNVVR-Coop-Compat
             reinterpret_cast<void(__thiscall*)(void*, void*)>(layout::kCellAttachStart)(cell, root);
             if (StateOf(cell) == 5)
             {

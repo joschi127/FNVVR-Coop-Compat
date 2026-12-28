@@ -1,10 +1,13 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): attaching keeps the portal graph
+// (KeepPortalGraph).
 
 #include "game/far_interior.h"
 
 #include "game/addresses.h"
 #include "game/game.h"
 #include "game/internal.h"
+#include "game/portal_graph.h"  // FNVVR-Coop-Compat
 #include "log.h"
 
 #include "nvse/GameObjects.h"
@@ -71,7 +74,10 @@ namespace game
             return why = "no scene root", false;
 
         bool loaded = reinterpret_cast<bool(__thiscall*)(void*)>(layout::kCellLoadRefs)(cell);
-        reinterpret_cast<void(__thiscall*)(void*, void*)>(layout::kCellAttachStart)(cell, root);
+        {
+            KeepPortalGraph keep;  // FNVVR-Coop-Compat
+            reinterpret_cast<void(__thiscall*)(void*, void*)>(layout::kCellAttachStart)(cell, root);
+        }
         int afterStart = StateOf(cell);
         void* havok = reinterpret_cast<void*(__thiscall*)(void*)>(layout::kCellHavokWorld)(cell);
         void* outdoor = reinterpret_cast<void*(__cdecl*)()>(layout::kOutdoorHavokWorld)();

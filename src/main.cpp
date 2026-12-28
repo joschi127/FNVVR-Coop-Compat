@@ -60,6 +60,7 @@
 #include "game/sleepwait.h"
 #include "game/timed_autosave.h"
 #include "game/level_catch_up.h"  // FNVVR-Coop-Compat
+#include "game/portal_graph.h"  // FNVVR-Coop-Compat
 #include "game/weather.h"
 #include "game/steam.h"
 #include "game/quests.h"
@@ -2932,6 +2933,7 @@ namespace
             }
             game::InstallFarCellGuard();
             game::InstallFarInteriorGuard();
+            game::InstallPortalGraphGuard();  // FNVVR-Coop-Compat
             game::InstallNpcTakeGuard();
             if (!game::InstallDetectionNearFriends())
                 LOG_WARN("Detection: the game's code isn't as expected; NPCs near a friend far away won't notice them");
