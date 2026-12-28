@@ -897,9 +897,11 @@ namespace game
                 SetEnabled(own, true);
             it = m_rerolled.erase(it);
         }
-        // FNVVR-Coop-Compat: only refs the host shares (coop/resync.h)
+        // FNVVR-Coop-Compat: only refs the host shares (coop/resync.h), or whose copy we still have: upstream 0.1.12
+        // keeps a copy while its loot or pickpocket screen is open (InventoryBusy above); forgotten here, Find() led
+        // to our own reference instead, and the next frame parked that one and left the copy standing
         for (auto it = m_missing.begin(); it != m_missing.end();)
-            it = shared.count(*it) ? std::next(it) : m_missing.erase(it);
+            it = shared.count(*it) || m_made.count(*it) ? std::next(it) : m_missing.erase(it);
         for (auto it = m_missingSince.begin(); it != m_missingSince.end();)
             it = shared.count(it->first) ? std::next(it) : m_missingSince.erase(it);
         auto stillHere = [&](uint32_t ref) {
