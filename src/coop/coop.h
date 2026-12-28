@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
-// read aloud (ChosenLine); HealthShare for name plates; no bleeding out while the world waits (m_downedCheckAt).
+// read aloud (ChosenLine); HealthShare for name plates; no bleeding out while the world waits (m_downedCheckAt);
+// players' levels (level catch-up).
 
 #pragma once
 
@@ -57,6 +58,7 @@ namespace coop
     constexpr size_t kMaxQueuedHits = 64;
     constexpr size_t kMaxQueuedAttacks = 32;
     constexpr uint32_t kHealthIntervalMs = 200;
+    constexpr uint32_t kLevelIntervalMs = 5000;  // FNVVR-Coop-Compat: level catch-up
     constexpr uint32_t kBleedOutMs = 30000;
     constexpr float kReviveDistance = 600;
     constexpr float kReviveHealth = 0.3f;
@@ -141,6 +143,9 @@ namespace coop
         // they came (local ms), 0 never
         ArmPose arms;
         uint32_t armsAt = 0;
+        // FNVVR-Coop-Compat: level catch-up; levelAt is when it was last told (local ms)
+        int level = 0;
+        uint32_t levelAt = 0;
     };
 
     struct RemoteNpc
@@ -230,6 +235,8 @@ namespace coop
         float m_myHealth = 0, m_myMaxHealth = 0;
         bool m_healthToSend = false;
         uint32_t m_lastHealthSent = 0;
+        int m_myLevel = 0, m_sentLevel = 0;  // FNVVR-Coop-Compat: level catch-up
+        uint32_t m_lastLevelSent = 0;
         float m_damage = 0;
         bool m_hostSaysFighting = false;
         bool m_revived = false;
@@ -477,6 +484,8 @@ namespace coop
         std::vector<net::ExplosionAt> TakeExplosions() { return std::move(m_explosions); }
         std::vector<AttackReport> TakeAttacks() { return std::move(m_attacks); }
         void SetMyHealth(float health, float maxHealth);
+        // FNVVR-Coop-Compat: level catch-up. Our level, told to the others now and then; 0: nothing to tell (no world)
+        void SetMyLevel(int level) { m_myLevel = level < 0 || level > net::kMaxPlayerLevel ? 0 : level; }
         void DamagePlayer(uint8_t playerId, float amount);
         void SetSessionMode(const SaveMode& mode);
         const SaveMode& SessionMode() const { return m_mode; }
@@ -657,6 +666,7 @@ namespace coop
         void AnnounceArms(net::PeerId peer);
         void SendMyGear();
         void SendMyHealth(uint32_t now);
+        void SendMyLevel(uint32_t now);  // FNVVR-Coop-Compat
         void SendNpcs(uint32_t now);
         void SendBodies();
         void SendDoors(uint32_t now);

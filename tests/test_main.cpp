@@ -31,6 +31,7 @@
 #include "coop/resync.h"  // FNVVR-Coop-Compat
 #include "coop/reconnect.h"  // FNVVR-Coop-Compat
 #include "coop/settle.h"  // FNVVR-Coop-Compat
+#include "coop/level_catch_up.h"  // FNVVR-Coop-Compat
 #include "coop/face_tone.h"
 #include "coop/clock.h"
 #include "coop/control_prompt.h"
@@ -8255,6 +8256,105 @@ TEST(timed_autosave_slots_go_round_after_the_newest)
         CHECK(copy == "Co-op - Josh - " + name);
         CHECK(coop::HostSaveOf("Josh", copy) == name);
         CHECK(coop::IsAutosave(name));
+    }
+}
+
+// FNVVR-Coop-Compat: level catch-up (bLevelCatchUp)
+TEST(player_levels_come_back_and_bad_ones_are_refused)
+{
+    auto trip = [](PlayerLevel in, PlayerLevel& out) {
+        Bytes b = Encode(in);
+        Reader r(b);
+        MsgType t;
+        return r.Type(t) && t == MsgType::PlayerLevel && Decode(r, out);
+    };
+    PlayerLevel out;
+    CHECK(trip(PlayerLevel{2, 17}, out) && out.playerId == 2 && out.level == 17);
+    CHECK(!trip(PlayerLevel{2, 0}, out) && !trip(PlayerLevel{2, kMaxPlayerLevel + 1}, out));
+    Bytes b = Encode(PlayerLevel{2, 17});
+    b.push_back(0);
+    Reader r(b);
+    MsgType t;
+    CHECK(r.Type(t) && !Decode(r, out));
+}
+
+TEST(everyone_hears_everyones_level)
+{
+    coop::Coop host, a, b;
+    CHECK(host.Host(kTestPort, "Host"));
+    CHECK(a.Join("127.0.0.1", kTestPort, "A"));
+    CHECK(b.Join("127.0.0.1", kTestPort, "B"));
+    CHECK(RunUntil({&host, &a, &b}, [&] {
+        return a.GetFriendState() == coop::FriendState::Joined && b.GetFriendState() == coop::FriendState::Joined;
+    }));
+    host.SetMyLevel(9);
+    a.SetMyLevel(4);
+    b.SetMyLevel(0);  // no world loaded: nothing to tell
+    auto level = [](const coop::Coop& at, uint8_t id) {
+        auto it = at.Remotes().find(id);
+        return it == at.Remotes().end() ? 0 : it->second.level;
+    };
+    CHECK(RunUntil({&host, &a, &b}, [&] {
+        return level(host, a.MyPlayerId()) == 4 && level(b, a.MyPlayerId()) == 4 && level(a, 0) == 9 && level(b, 0) == 9;
+    }));
+    CHECK(level(host, b.MyPlayerId()) == 0 && level(a, b.MyPlayerId()) == 0);
+    a.SetMyLevel(5);  // told at once
+    CHECK(RunUntil({&host, &a, &b}, [&] { return level(host, a.MyPlayerId()) == 5 && level(b, a.MyPlayerId()) == 5; }));
+    a.Stop();
+    b.Stop();
+    host.Stop();
+}
+
+TEST(level_catch_up_gives_one_level_at_a_time_in_quiet_moments)
+{
+    using L = coop::LevelCatchUp;
+    auto needs = [](int level) { return 200 * level + 75 * level * (level - 1); };  // the XP the next level starts at
+    L c;
+    uint32_t now = 1000000;
+    CHECK(c.Step(now, true, 3, 600, needs(3), 6) == 0);  // no world
+    c.Ready(true, now);
+    CHECK(!c.Counts(now - 5) && !c.Counts(now) && c.Counts(now + 1));  // levels from before the load don't count
+    int level = 3;
+    int32_t xp = 600;
+    uint32_t last = 0;
+    std::vector<int32_t> steps;
+    for (uint32_t end = now + 120000; now < end; now += 500)
+        if (int32_t give = c.Step(now, true, level, xp, needs(level), 6))
+        {
+            CHECK(xp + give == needs(level));
+            CHECK(last ? now - last >= L::kBetweenMs : now - 1000000 >= L::kSettleMs);
+            last = now;
+            steps.push_back(give);
+            xp += give;
+            ++level;
+        }
+    CHECK(steps.size() == 3 && level == 6 && !c.Stuck());
+    CHECK(c.Step(now, true, 6, xp, needs(6), 5) == 0);  // above the others
+
+    // A menu or a fight holds it up; the quiet has to last again
+    CHECK(c.Step(now, false, 6, xp, needs(6), 7) == 0);
+    CHECK(c.Step(now + 60000, false, 6, xp, needs(6), 7) == 0);
+    CHECK(c.Step(now + 60500, true, 6, xp, needs(6), 7) == 0);
+    CHECK(c.Step(now + 60500 + L::kQuietMs, true, 6, xp, needs(6), 7) == needs(6) - xp);
+
+    // The level doesn't rise: no more XP, until it rises on its own or the next load
+    now += 60500 + L::kQuietMs;
+    for (uint32_t t = 500; t < 60000; t += 500)
+        CHECK(c.Step(now + t, true, 6, needs(6), needs(6), 7) == 0);
+    CHECK(c.Stuck());
+    now += 60000;
+    CHECK(c.Step(now, true, 7, needs(6), needs(7), 8) == 0 && !c.Stuck());
+    CHECK(c.Step(now + L::kBetweenMs, true, 7, needs(6), needs(7), 8) == needs(7) - needs(6));
+    c.Ready(false, now);
+    CHECK(c.Step(now + 100000, true, 7, needs(6), needs(7), 8) == 0);
+
+    // XP numbers that make no sense give nothing
+    for (int32_t next : {0, 600, 599, 600 + L::kMaxStep + 1})
+    {
+        L odd;
+        odd.Ready(true, 0);
+        CHECK(odd.Step(0, true, 3, 600, next, 6) == 0);
+        CHECK(odd.Step(L::kSettleMs, true, 3, 600, next, 6) == 0 && odd.Stuck());
     }
 }
 

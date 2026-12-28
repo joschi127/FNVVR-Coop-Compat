@@ -1,7 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync modes arms and mirror;
 // savelooks/looks (another player's looks kept in a file and worn); talk (chosen dialogue lines read aloud);
-// npcsit (the shared NPC takes turns sitting at a place and standing beside it).
+// npcsit (the shared NPC takes turns sitting at a place and standing beside it); level (tells the others a level, level catch-up).
 
 #include "coop/coop.h"
 #include "coop/arm_pose.h"
@@ -873,6 +873,7 @@ namespace
             "  still: stands a couple of steps in front of the other player, facing them (far: 2500 units ahead)\n"
             "  arm sync (stands facing the other player): arms (a series of arm and head poses) or mirror (the other\n"
             "      player's arms back, as a mirror image)\n"
+            "  level=<number>: tells the others this level, for the level catch-up\n"
             "  looks: savelooks=<file> keeps the other player's looks, looks=<file> wears them\n"
             "  sneak: stands still and takes turns standing and sneaking (12 s each), with arms or mirror too (mirror\n"
             "      also sneaks while the other player sneaks)\n"
@@ -903,6 +904,7 @@ int main(int argc, char** argv)
     bool talking = false;
     uint32_t talkNpc = 0;
     talk::Answer talkAnswer;
+    int myLevel = 0;
     const char* saveLooksTo = nullptr;
     const char* looksFrom = nullptr;
     const char* recordTo = nullptr;
@@ -950,6 +952,8 @@ int main(int argc, char** argv)
             npcCycle = true;
         else if (std::strcmp(argv[i], "arms") == 0)
             armShow = true;
+        else if (std::strncmp(argv[i], "level=", 6) == 0)
+            myLevel = std::atoi(argv[i] + 6);
         else if (std::strncmp(argv[i], "savelooks=", 10) == 0)
             saveLooksTo = argv[i] + 10;
         else if (std::strncmp(argv[i], "looks=", 6) == 0)
@@ -1045,6 +1049,7 @@ int main(int argc, char** argv)
     uint32_t nextHit = 0;
     uint32_t nextAttack = 0, attacks = 0;
     float health = heal ? 60.0f : 100.0f;
+    std::map<uint8_t, int> heardLevels;
     uint32_t nextHeal = 0;
     int healsGiven = 0, healsBack = 0, healsTaken = 0;
     uint32_t downAt = GetTickCount() + 10000;
@@ -1161,6 +1166,13 @@ int main(int argc, char** argv)
             LOG_INFO("Took %.1f damage, health %.1f / 100%s", damage, health, health > 0 ? "" : ": down");
         }
         coop.SetMyHealth(health, 100);
+        coop.SetMyLevel(myLevel);
+        for (auto& [id, remote] : coop.Remotes())
+            if (remote.level && heardLevels[id] != remote.level)
+            {
+                heardLevels[id] = remote.level;
+                LOG_INFO("%s has level %d", remote.name.c_str(), remote.level);
+            }
         for (const coop::HitReport& hit : coop.TakeHits())
             LOG_INFO("Player %u hit %08X for %.1f", hit.playerId, hit.targetRef, hit.damage);
         for (const net::PlayerCommand& c : coop.TakePlayerCommands())

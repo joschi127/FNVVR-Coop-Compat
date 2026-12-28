@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync), the
-// WeatherState message (weather sync) and the ChosenLine message (chosen dialogue lines read aloud), numbered from 200 on; protocol 88
+// WeatherState message (weather sync), the ChosenLine message (chosen dialogue lines read aloud) and the PlayerLevel message
+// (level catch-up), numbered from 200 on; protocol 88
 // (upstream plus one); kNpcsPerUnreliableMessage.
 
 #pragma once
@@ -114,6 +115,7 @@ namespace net
         PlayerArms = 200, // FNVVR-Coop-Compat: arm sync (docs/adr/0002-arm-sync.md)
         WeatherState = 201, // FNVVR-Coop-Compat: weather sync (docs/behaviour.md)
         ChosenLine = 202, // FNVVR-Coop-Compat: chosen dialogue lines read aloud (docs/behaviour.md)
+        PlayerLevel = 203, // FNVVR-Coop-Compat: level catch-up (docs/behaviour.md)
     };
 
     using Bytes = std::vector<uint8_t>;
@@ -836,6 +838,16 @@ namespace net
     };
     Bytes Encode(const ChosenLine& m);
     bool Decode(Reader& r, ChosenLine& m);
+    // FNVVR-Coop-Compat: a player's level, sent when it changes and every few seconds while their world runs; the host
+    // passes it on
+    constexpr uint16_t kMaxPlayerLevel = 1000;
+    struct PlayerLevel
+    {
+        uint8_t playerId = 0;
+        uint16_t level = 0;
+    };
+    Bytes Encode(const PlayerLevel& m);
+    bool Decode(Reader& r, PlayerLevel& m);
     constexpr size_t kMaxSaveOrderName = 100;
     struct SaveOrder { bool load = false; std::string name; };
     struct ModsMatch { std::string hostName; std::string save; };

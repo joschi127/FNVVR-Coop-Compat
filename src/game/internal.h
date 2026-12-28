@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts for the place in the world of name plates and chat above heads; sitting in the furniture near a place; whether an actor would attack the player.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts for the place in the world of name plates and chat above heads; sitting in the furniture near a place; whether an actor would attack the player; the XP of the next level.
 
 #pragma once
 
@@ -218,6 +218,7 @@ namespace game
     extern Script* g_xp;
     extern Script* g_karma;
     extern Script* g_giveXp;
+    extern Script* g_nextLevelXp;  // FNVVR-Coop-Compat: level catch-up
     extern Script* g_giveKarma;
     extern std::vector<EnableChange> g_enables;
     extern Script* g_placeItem;

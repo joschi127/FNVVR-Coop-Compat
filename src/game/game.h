@@ -466,6 +466,7 @@ namespace game
     void SetEnabled(TESObjectREFR* ref, bool enabled);
     bool InDialogue();
     int32_t PlayerXp();
+    int32_t XpForNextLevel();  // FNVVR-Coop-Compat: the XP at which the next level starts, 0: unknown
     int32_t PlayerKarma();
     void GiveXp(int32_t xp);
     void GiveKarma(int32_t karma);

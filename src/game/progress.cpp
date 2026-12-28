@@ -1,4 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): level catch-up (byLevels).
 
 #include "game/progress.h"
 
@@ -21,7 +22,7 @@ namespace game
         constexpr uint32_t kTravelLookMs = 2000;
     }
 
-    void Progress::Update(coop::Coop& coop, uint32_t now)
+    void Progress::Update(coop::Coop& coop, uint32_t now, bool byLevels)
     {
         if (!coop.InGame())
         {
@@ -55,7 +56,11 @@ namespace game
         if (!host && coop::IsDue(now, m_quietUntil) && coop.TakeHostXp(hostXp))
         {
             int32_t mine = PlayerXp();
-            if (hostXp > mine)
+            // FNVVR-Coop-Compat: whole levels come one at a time (game/level_catch_up.h)
+            if (byLevels && hostXp > mine && hostXp >= XpForNextLevel())
+                LOG_INFO("Progress: levels behind the host (ours %d XP, the host's %d); they come one at a time", mine,
+                    hostXp);
+            else if (hostXp > mine)
             {
                 m_watcher.Expect(hostXp - mine, 0);
                 GiveXp(hostXp - mine);

@@ -2,7 +2,7 @@
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): arm sync; chosen dialogue lines
 // read aloud (ChosenLine); an arriving friend no longer waits for itself (SendArrived); NPC states in messages of at
 // most kNpcsPerUnreliableMessage; no bleeding out while the world waits (CheckDowned); a quick reconnect replaces the
-// old connection (WelcomePlayer).
+// old connection (WelcomePlayer); players' levels (PlayerLevel, level catch-up).
 
 #include "coop/coop.h"
 
@@ -228,6 +228,7 @@ namespace coop
         SendMyArms(now);
         SendMyGear();
         SendMyHealth(now);
+        SendMyLevel(now);  // FNVVR-Coop-Compat
         if (m_role == Role::Host)
         {
             SendNpcs(now);
@@ -483,6 +484,19 @@ namespace coop
             RemotePlayer& remote = m_remotes[player.id];
             remote.health = m.health;
             remote.maxHealth = m.maxHealth;
+            return;
+        }
+
+        if (type == MsgType::PlayerLevel)  // FNVVR-Coop-Compat: level catch-up
+        {
+            PlayerLevel m;
+            if (!Decode(r, m))
+                return;
+            m.playerId = player.id;
+            SendToJoined(Encode(m), true, peer);
+            RemotePlayer& remote = m_remotes[player.id];
+            remote.level = m.level;
+            remote.levelAt = GetTickCount();
             return;
         }
 
@@ -1438,6 +1452,17 @@ namespace coop
             it->second.health = m.health;
             it->second.maxHealth = m.maxHealth;
         }
+        else if (type == MsgType::PlayerLevel)  // FNVVR-Coop-Compat: level catch-up
+        {
+            PlayerLevel m;
+            if (!Decode(r, m))
+                return;
+            auto it = m_remotes.find(m.playerId);
+            if (it == m_remotes.end())
+                return;
+            it->second.level = m.level;
+            it->second.levelAt = GetTickCount();
+        }
         else if (type == MsgType::Travel)
         {
             net::Travel m;
@@ -1855,6 +1880,20 @@ namespace coop
         m_lastHealthSent = now;
         Bytes msg = Encode(PlayerHealth{m_myId, m_myHealth, m_myMaxHealth});
         SendToOthers(msg);
+    }
+
+    void Coop::SendMyLevel(uint32_t now)  // FNVVR-Coop-Compat: level catch-up
+    {
+        if (!m_myLevel || !InGame())
+        {
+            m_sentLevel = 0;
+            return;
+        }
+        if (m_myLevel == m_sentLevel && now - m_lastLevelSent < kLevelIntervalMs)
+            return;
+        m_sentLevel = m_myLevel;
+        m_lastLevelSent = now;
+        SendToOthers(Encode(PlayerLevel{m_myId, static_cast<uint16_t>(m_myLevel)}));
     }
 
     void Coop::SetFighting(uint8_t playerId, bool fighting)

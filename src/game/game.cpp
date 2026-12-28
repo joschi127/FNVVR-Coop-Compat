@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script; KeepOwnRoll; the harmless explosion lists are locked.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script; KeepOwnRoll; the harmless explosion lists are locked; XpForNextLevel.
 
 #include "game/game.h"
 #include "game/far_interior.h"
@@ -1784,6 +1784,11 @@ namespace game
     }
 
     int32_t PlayerXp() { return Player() ? static_cast<int32_t>(Number(g_xp, Player())) : 0; }
+    // FNVVR-Coop-Compat: level catch-up
+    int32_t XpForNextLevel()
+    {
+        return g_nextLevelXp && Player() ? static_cast<int32_t>(Number(g_nextLevelXp, Player())) : 0;
+    }
     int32_t PlayerKarma() { return Player() ? static_cast<int32_t>(Number(g_karma, Player())) : 0; }
 
     void GiveXp(int32_t xp)

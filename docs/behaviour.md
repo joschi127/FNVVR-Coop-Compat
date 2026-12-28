@@ -333,6 +333,36 @@ The settings are not in the MCM menu; they are written into the file when it is 
 hand. If the game does not report the save (it refused), the next try is a full interval later. Test state: built
 2026-11-30, not yet tested in game.
 
+## Catching up to the others' level
+
+Players share XP while they play together, but someone who played alone, joined later or made a new character stays
+behind. New Vegas Co-op gives a guest who joins the whole XP difference to the host at once, which can jump several
+levels, and does nothing for a host who is behind. Now whoever is behind, the host or a guest, catches up to the highest
+level among the players **one level at a time**: in a quiet moment co-op gives exactly the XP missing for the next level
+(`RewardXPExact`), so each level up happens on its own, with its menu, its skill points and a perk every second level,
+and a plugin that fills the level-up menu in (FNV-Domovoi) sees every level. The XP is that player's alone; it is not
+shared with the others.
+
+A quiet moment: the world has been loaded and running in co-op for 15 seconds, and for 3 seconds in a row no menu
+(the level-up menu too), dialogue, V.A.T.S., sleep or wait, no scene holding the controls, the player neither dead, down
+nor in combat, no friend down, and not at level 1 in Doc Mitchell's house (the character isn't finished yet). At least
+8 seconds lie between two levels. The first one says "Co-op: catching up to <name>'s level <n>". It stops when the
+levels are equal; XP within a level is left alone, except that a guest who joins at the host's level still gets the
+host's XP as before. If the game doesn't raise the level within 10 quiet seconds (its highest level), no more XP is
+given at that level.
+
+Every player's game tells its level when it changes and every 5 seconds while its world runs (message `PlayerLevel`,
+203; the host passes it on; the protocol stays 88, because other builds are refused by the plugin check anyway). After a
+load only levels told since then count, so a host who went back to an older save is not pulled up to a level told before
+it.
+
+| Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
+|---|---|---|
+| `bLevelCatchUp` | 1 | Each player's own choice, read again while playing; 0: this player gets no levels this way, and a guest who joins gets the whole XP difference to the host at once, as in New Vegas Co-op |
+
+Log: "Level: <xp> XP more for level <n> ...", "Level: caught up, level <n>". To check it alone: `fakefriend ... level=<n>`
+tells that level. TESTSTATE
+
 ## Catching up with a faster player
 
 A player's copy on the other machines runs at up to 135 % speed in the original co-op mod when it falls behind. FNVVR

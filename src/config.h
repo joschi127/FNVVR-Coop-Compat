@@ -1,7 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): DragDistance, ArmSync, bWeatherSync,
 // iAutosaveMinutes and iAutosaveSlots settings; bDialogueSpeech and its settings (chosen dialogue lines read aloud);
-// bHoldTalkPartner; ResyncRange, HealthMatchSeconds, ExplosionHits.
+// bHoldTalkPartner; bLevelCatchUp; ResyncRange, HealthMatchSeconds, ExplosionHits.
 
 #pragma once
 
@@ -94,6 +94,7 @@ struct Config
     bool syncRadio = true;
     bool weatherSync = true;  // FNVVR-Coop-Compat: guests follow the host's weather
     bool holdTalkPartner = true;  // FNVVR-Coop-Compat: the host holds the NPC a guest talks with
+    bool levelCatchUp = true;  // FNVVR-Coop-Compat: a player below the others' level catches up level by level
     // FNVVR-Coop-Compat: timed autosave (host or solo): every this many minutes (0: off) into this many slots
     int autosaveMinutes = 5;
     int autosaveSlots = 3;

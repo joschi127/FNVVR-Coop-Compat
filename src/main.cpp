@@ -1,7 +1,8 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): "The last IP address" comes first when joining,
 // hosting by IP first when hosting; arm sync; weather sync; timed autosave; chosen dialogue lines read aloud;
-// the host holds the NPC a guest talks with; no load wait or group follow while the game fades in (Settling).
+// the host holds the NPC a guest talks with; no load wait or group follow while the game fades in (Settling);
+// level catch-up.
 
 #include "nvse/PluginAPI.h"
 
@@ -58,6 +59,7 @@
 #include "game/dialogue.h"
 #include "game/sleepwait.h"
 #include "game/timed_autosave.h"
+#include "game/level_catch_up.h"  // FNVVR-Coop-Compat
 #include "game/weather.h"
 #include "game/steam.h"
 #include "game/quests.h"
@@ -104,6 +106,7 @@
     game::TalkHold g_talkHold;  // FNVVR-Coop-Compat: the host holds the NPC a guest talks with
     std::string g_loadingSaveName;  // FNVVR-Coop-Compat: the save being loaded (weather sync)
     game::TimedAutosave g_timedAutosave;  // FNVVR-Coop-Compat: timed autosave
+    game::LevelCatchUp g_levelCatchUp;    // FNVVR-Coop-Compat: level catch-up
     game::Dialogue g_dialogue;
     game::Inspector g_inspector;
     game::Mirror g_mirror;
@@ -2848,7 +2851,8 @@ namespace
             FollowHostSaves(now);
         else if (g_coop.GetRole() == coop::Role::Host)
             ServeFriendSaves();
-        g_progress.Update(g_coop, now);
+        g_progress.Update(g_coop, now, g_config.levelCatchUp);
+        g_levelCatchUp.Update(g_progress, now, g_config.levelCatchUp);  // FNVVR-Coop-Compat
         UpdatePartyPerks(now);
         Teleporter(now);
         ShareFurnitureAnim(now);

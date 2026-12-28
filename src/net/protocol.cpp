@@ -1,6 +1,7 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
 // Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): the PlayerArms message (arm sync), the
-// WeatherState message (weather sync) and the ChosenLine message (chosen dialogue lines read aloud).
+// WeatherState message (weather sync), the ChosenLine message (chosen dialogue lines read aloud) and the PlayerLevel message
+// (level catch-up).
 
 #include "net/protocol.h"
 
@@ -1564,6 +1565,20 @@ namespace net
     {
         return r.U32(m.space) && r.U32(m.weather) && m.weather != 0 && r.U32(m.from) && r.F32(m.percent) &&
             m.percent >= 0 && m.percent <= 1 && r.AtEnd();
+    }
+
+    // FNVVR-Coop-Compat: level catch-up
+    Bytes Encode(const PlayerLevel& m)
+    {
+        Writer w(MsgType::PlayerLevel);
+        w.U8(m.playerId);
+        w.U16(m.level);
+        return w.Take();
+    }
+
+    bool Decode(Reader& r, PlayerLevel& m)
+    {
+        return r.U8(m.playerId) && r.U16(m.level) && m.level >= 1 && m.level <= kMaxPlayerLevel && r.AtEnd();
     }
 
     // FNVVR-Coop-Compat: chosen dialogue lines read aloud

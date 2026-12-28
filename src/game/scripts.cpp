@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods (name plates also the health share); sitting in the furniture near a place; whether an actor would attack the player.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): scripts that set the place in the world of name plates and chat above heads, for VR mods (name plates also the health share); sitting in the furniture near a place; whether an actor would attack the player; the XP of the next level.
 
 #include "game/game.h"
 #include "game/level_up.h"
@@ -186,6 +186,7 @@ namespace game
         Script* g_xp = nullptr;
         Script* g_karma = nullptr;
         Script* g_giveXp = nullptr;
+        Script* g_nextLevelXp = nullptr;  // FNVVR-Coop-Compat: level catch-up
         Script* g_giveKarma = nullptr;
         std::vector<EnableChange> g_enables;
         constexpr size_t kMaxPendingEnables = 1024;
@@ -2138,6 +2139,13 @@ namespace game
             "int iXp\n"
             "Begin Function {iXp}\n"
             "  RewardXPExact iXp\n"
+            "End\n");
+        // FNVVR-Coop-Compat: level catch-up, the XP at which the next level starts
+        g_nextLevelXp = Compile("next level's xp",
+            "float fV\n"
+            "Begin Function {}\n"
+            "  set fV to GetXPForNextLevel\n"
+            "  SetFunctionValue fV\n"
             "End\n");
         g_giveKarma = Compile("give karma",
             "int iKarma\n"
