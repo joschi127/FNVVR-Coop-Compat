@@ -1,4 +1,6 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): LetGo no longer reads a cell it
+// deleted.
 
 #include "game/far_cells.h"
 
@@ -123,7 +125,9 @@ namespace game
             else
                 reinterpret_cast<void(__thiscall*)(void*, void*)>(layout::kDataHandlerDeleteCell)(
                     *reinterpret_cast<void**>(addr::kDataHandler), o.cell);
-            LOG_INFO("Far cells: cell %d, %d let go (state %d)", at.first, at.second, StateOf(o.cell));
+            // FNVVR-Coop-Compat: the state read before, not again: DeleteCell above has freed a cell outside the
+            // worldspace we're in. Idea from Mojave Together 5.0.0 (Alatvian), checked in its DLL.
+            LOG_INFO("Far cells: cell %d, %d let go (was state %d)", at.first, at.second, state);
             g_ours.erase(at);
         }
 

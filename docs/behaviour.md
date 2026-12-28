@@ -466,6 +466,9 @@ written again for this code base from its changelog; analysis and what was left 
 - **Explosion lists locked:** the lists of harmless and quiet explosion copies (made to show others' explosions) are
   guarded by a lock, as the game's explosion start, which co-op watches, may run on another thread while the main
   thread adds to them. Nothing changes in play.
+- **Far cells: no read of a deleted cell:** letting go of a far cell outside the worldspace the host is in deletes
+  it; the log line after that read the deleted cell's state. It now logs the state from before ("let go (was state
+  <n>)").
 - **Borderless window, partial take-over undone:** when co-op can take over only part of the game's INI reading
   for the borderless window (another mod hooked the rest; log "Display: couldn't take over the game's INI
   reading"), the parts it did take over are now put back, so full screen really is left as the game has it (before,
