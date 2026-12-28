@@ -348,7 +348,7 @@ A quiet moment: the world has been loaded and running in co-op for 15 seconds, a
 nor in combat, no friend down, and not at level 1 in Doc Mitchell's house (the character isn't finished yet). At least
 8 seconds lie between two levels. The first one says "Co-op: catching up to <name>'s level <n>". It stops when the
 levels are equal; XP within a level is left alone, except that a guest who joins at the host's level still gets the
-host's XP as before. If the game doesn't raise the level within 10 quiet seconds (its highest level), no more XP is
+host's XP as before. If the game doesn't raise the level within 30 seconds (its highest level), no more XP is
 given at that level.
 
 Every player's game tells its level when it changes and every 5 seconds while its world runs (message `PlayerLevel`,
@@ -361,7 +361,9 @@ it.
 | `bLevelCatchUp` | 1 | Each player's own choice, read again while playing; 0: this player gets no levels this way, and a guest who joins gets the whole XP difference to the host at once, as in New Vegas Co-op |
 
 Log: "Level: <xp> XP more for level <n> ...", "Level: caught up, level <n>". To check it alone: `fakefriend ... level=<n>`
-tells that level. TESTSTATE
+tells that level. Test state: tested in the emulator as the host with
+`fakefriend level=4` (levels 1 to 4 one by one, each with its own level-up menu, filled in by FNV-Domovoi), with a
+menu open (nothing given) and with `bLevelCatchUp=0` (nothing given); not yet tested by two players or as a guest.
 
 ## Catching up with a faster player
 
@@ -513,7 +515,8 @@ base from its changelog and, for the later ones, checked in its DLL; analysis an
   game attaches the cells around that friend ("Far cells", "Far interiors"). The game's attach function also makes
   the new cell's portal graph the world's, which dropped every lamp of the interior the host was in, until it was
   entered again: the room went dark, and a dialogue in it, which has a light of its own with some weather mods,
-  looked much brighter than the room. Cells attached for friends now leave the portal graph alone.
+  looked much brighter than the room. Cells attached for friends now leave the portal graph alone. Tested in the emulator (host in
+  the Goodsprings store, friend outside).
 - **Borderless window, partial take-over undone:** when co-op can take over only part of the game's INI reading
   for the borderless window (another mod hooked the rest; log "Display: couldn't take over the game's INI
   reading"), the parts it did take over are now put back, so full screen really is left as the game has it (before,
