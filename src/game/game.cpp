@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script; KeepOwnRoll.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): gamepad state and bindings for co-op's own controls, names of bound keys and buttons; name plates and chat above heads also carry their place in the world for VR mods, name plates also the player's health share (user7); SitNear (NPCs that sit on the host); harmless weapon copies carry no item script; KeepOwnRoll; the harmless explosion lists are locked.
 
 #include "game/game.h"
 #include "game/far_interior.h"
@@ -538,13 +538,21 @@ namespace game
             return result.GetTESForm();
         }
 
+        // FNVVR-Coop-Compat: guards g_harmlessExplosions and g_quietExplosions. The explosion hook reads them
+        // (IsOurHarmless), and it may run on another thread than the main one, which adds to them here; a read while
+        // a std::map grows can crash. Not held while cloning (a script call). Idea from Mojave Together 5.0.0 (Alatvian).
+        std::mutex g_harmlessExplosionsLock;
+
         BGSExplosion* HarmlessExplosion(BGSExplosion* explosion, bool quiet = false)
         {
             if (!explosion)
                 return nullptr;
             auto& made = quiet ? g_quietExplosions : g_harmlessExplosions;
-            if (auto it = made.find(explosion->refID); it != made.end())
-                return it->second;
+            {
+                std::lock_guard<std::mutex> lock(g_harmlessExplosionsLock);
+                if (auto it = made.find(explosion->refID); it != made.end())
+                    return it->second;
+            }
             TESForm* copy = TempClone(explosion);
             if (!copy || copy->typeID != kFormType_BGSExplosion)
                 return nullptr;
@@ -568,6 +576,7 @@ namespace game
                 e->imageSpaceModForm.unk04 = 0;
                 e->ISradius = 0;
             }
+            std::lock_guard<std::mutex> lock(g_harmlessExplosionsLock);
             made[explosion->refID] = e;
             return e;
         }
@@ -1033,6 +1042,7 @@ namespace game
 
         bool IsOurHarmless(const TESForm* form)
         {
+            std::lock_guard<std::mutex> lock(g_harmlessExplosionsLock);  // FNVVR-Coop-Compat
             for (auto* list : {&g_harmlessExplosions, &g_quietExplosions})
                 for (auto& [original, copy] : *list)
                     if (copy == form)

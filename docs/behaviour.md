@@ -456,9 +456,12 @@ written again for this code base from its changelog; analysis and what was left 
 - **A quick reconnect replaces the old connection:** a player who joins again (same name, same address or Steam
   account) while the host still has the old connection open (the game crashed, or left and came back within the
   network timeout) no longer shows up twice: the host closes the old connection ("Replaced by your new connection")
-  before welcoming the new one. Log: "<name> reconnected before the old connection <n> closed; replacing it". Two
+  before welcoming the new one (checked in Mojave Together's DLL). Log: "<name> reconnected before the old connection <n> closed; replacing it". Two
   players with the same name on the same PC or behind the same address would replace each other; give them different
   names.
+- **Explosion lists locked:** the lists of harmless and quiet explosion copies (made to show others' explosions) are
+  guarded by a lock, as the game's explosion start, which co-op watches, may run on another thread while the main
+  thread adds to them. Nothing changes in play.
 
 Test state: written 2026-12-28 without a build (that session could neither build nor run the tests); unit tests
 added for the decisions (arriving friend, shared door uses, levelled rolls, message size, bleed-out pause). Needs
