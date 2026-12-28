@@ -16,7 +16,7 @@ namespace coop
         static constexpr uint32_t kSettleMs = 15000;  // after joining or loading, before the first level
         static constexpr uint32_t kQuietMs = 3000;    // this long without a menu, combat, ... before each level
         static constexpr uint32_t kBetweenMs = 8000;  // after a level, so its menu and messages can come and go
-        static constexpr uint32_t kRiseMs = 10000;    // XP given, still the same level after this long: give up
+        static constexpr uint32_t kRiseMs = 30000;    // XP given, still the same level after this long: give up (the menu comes after ~9 s)
         static constexpr int32_t kMaxStep = 1000000;  // more XP than this for one level is a misreading
 
         // We are in a co-op game with the world loaded and running (true every frame while so). Levels heard before
