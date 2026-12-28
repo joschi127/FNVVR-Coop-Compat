@@ -1387,12 +1387,23 @@ namespace game
     {
         float health = Health(actor);
         if (m_explosionHits && e.seenHealth >= 0 && health < e.seenHealth - 0.5f)
-            e.boom.Lost(e.seenHealth - health, now, NearOwnExplosion(actor, now));
+        {
+            bool nearOurs = NearOwnExplosion(actor, now);
+            e.boom.Lost(e.seenHealth - health, now, nearOurs);
+            // killed only by a loss we count that took a copy alive at the last look to none or dead, not by a death
+            // of another cause while the damage is added up
+            if (nearOurs && e.seenHealth > 0 && (health <= 0 || IsDead(actor)))
+                e.boomKilled = true;
+        }
         e.seenHealth = health;
+        bool wasOpen = e.boom.Open();
         float damage = e.boom.Settle(now);
+        bool killed = e.boomKilled && IsDead(actor);
+        if (wasOpen && !e.boom.Open())
+            e.boomKilled = false;
         if (damage > 0 && m_explosionHitsDue.size() < coop::kMaxNpcs)
         {
-            m_explosionHitsDue.push_back({ref, damage, IsDead(actor)});
+            m_explosionHitsDue.push_back({ref, damage, killed});
             ++m_explosionHitsSent;
             m_explosionDamageSent += damage;
             LOG_DEBUG("NPCs: our explosion took %.1f health from our copy of %08X that the hit event didn't report; "

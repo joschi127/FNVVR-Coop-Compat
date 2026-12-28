@@ -96,6 +96,7 @@ namespace game
             coop::HealthMatch healthMatch;
             float seenHealth = -1;  // our copy's health at the last look, -1 = look afresh (we changed it)
             coop::ExplosionDamage boom;
+            bool boomKilled = false;  // a loss boom counted took our copy from alive to dead (ExplosionHit::killed)
         };
         void UpdateCopies(const coop::Coop& coop, uint32_t now, const coop::Pose& myPose, const StandIns& standIns);
         void HoldUnshared(coop::Coop& coop, uint32_t now, const coop::Pose& myPose, const StandIns& standIns);
