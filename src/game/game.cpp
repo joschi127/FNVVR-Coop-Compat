@@ -1787,7 +1787,9 @@ namespace game
     // FNVVR-Coop-Compat: level catch-up
     int32_t XpForNextLevel()
     {
-        return g_nextLevelXp && Player() ? static_cast<int32_t>(Number(g_nextLevelXp, Player())) : 0;
+        // The game's GetXPForNextLevel gives the XP still missing
+        int32_t missing = g_nextLevelXp && Player() ? static_cast<int32_t>(Number(g_nextLevelXp, Player())) : 0;
+        return missing > 0 ? PlayerXp() + missing : 0;
     }
     int32_t PlayerKarma() { return Player() ? static_cast<int32_t>(Number(g_karma, Player())) : 0; }
 

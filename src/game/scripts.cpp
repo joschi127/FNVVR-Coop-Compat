@@ -2140,8 +2140,8 @@ namespace game
             "Begin Function {iXp}\n"
             "  RewardXPExact iXp\n"
             "End\n");
-        // FNVVR-Coop-Compat: level catch-up, the XP at which the next level starts
-        g_nextLevelXp = Compile("next level's xp",
+        // FNVVR-Coop-Compat: level catch-up, the XP still missing for the next level
+        g_nextLevelXp = Compile("xp missing for the next level",
             "float fV\n"
             "Begin Function {}\n"
             "  set fV to GetXPForNextLevel\n"
