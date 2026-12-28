@@ -457,7 +457,7 @@ base from its changelog and, for the later ones, checked in its DLL; analysis an
 - **NPC states in smaller messages:** the host sends NPC states in messages of at most 20 NPCs (under 1,200 bytes),
   so Steam keeps them unreliable and a lost one no longer holds up the others.
 - **No bleeding out during a load wait:** a downed player's bleed-out pauses while the host's world waits for
-  someone's load.
+  someone's load; the "You're down! N s until you bleed out" countdown on the downed player's screen waits too.
 - **A quick reconnect replaces the old connection:** a player who joins again (same name, same address or Steam
   account) while the host still has the old connection open (the game crashed, or left and came back within the
   network timeout) no longer shows up twice: the host closes the old connection ("Replaced by your new connection")

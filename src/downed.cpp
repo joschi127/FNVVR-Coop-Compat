@@ -1,5 +1,5 @@
 // New Vegas Co-op by Zyrcxies (https://github.com/Zyrcxies/NewVegasCoop). Reusing this code? See LICENSE: credit and the same license are required.
-// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): revive, drag and Stimpak prompts name the bound key or gamepad button; a tap of Activate drags; a dragged friend follows at arm's length (NVCoop.ini DragDistanceFront/Back); dragging ends when too far apart.
+// Modified in FNVVR-Coop-Compat (https://github.com/joschi127/FNVVR-Coop-Compat): revive, drag and Stimpak prompts name the bound key or gamepad button; a tap of Activate drags; a dragged friend follows at arm's length (NVCoop.ini DragDistanceFront/Back); dragging ends when too far apart; the shown bleed-out waits while the world waits for a load.
 
 #include "nvse/PluginAPI.h"
 #include "config.h"
@@ -72,6 +72,7 @@
     constexpr uint32_t kReviveHoldMs = 2000;
     bool g_downed = false;
     uint32_t g_downedAt = 0, g_nextBleedNotice = 0;
+    uint32_t g_bleedCheckAt = 0;  // FNVVR-Coop-Compat: the shown bleed-out waits with the world (UpdateDowned)
     bool g_gameOver = false;
     int g_reviving = -1;
     uint32_t g_reviveStart = 0, g_reviveAgainAt = 0;
@@ -209,7 +210,7 @@
         if (down == g_downed)
             return;
         g_downed = down;
-        g_downedAt = g_nextBleedNotice = now;
+        g_downedAt = g_nextBleedNotice = g_bleedCheckAt = now;
         game::SetPlayerControls(!down);
         if (down)
         {
@@ -374,6 +375,11 @@
                 if (!game::IsPlayingAnimFile(player, kDownedAnim))
                     game::PlayAnimFile(player, kDownedAnim);
             }
+            // FNVVR-Coop-Compat: the host doesn't count the time the world waits for someone's load (CheckDowned), so
+            // the countdown shown here doesn't either. While dragged the drag's end already makes up the time.
+            if (draggedBy < 0 && g_coop.Frozen())
+                g_downedAt += now - g_bleedCheckAt;
+            g_bleedCheckAt = now;
             if (draggedBy < 0 && coop::IsDue(now, g_nextBleedNotice))
             {
                 g_nextBleedNotice = now + 10000;
