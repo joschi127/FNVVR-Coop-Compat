@@ -20,6 +20,7 @@
 #include "coop/balance.h"
 #include "coop/steer.h"
 #include "coop/rtm_ini.h"
+#include "coop/settle.h"  // FNVVR-Coop-Compat
 #include "speech.h"
 #include "display.h"
 #include "voice_out.h"
@@ -114,38 +115,19 @@
     bool g_loadWatch = false;
     bool g_worldLoaded = false;
 
-    // FNVVR-Coop-Compat: the game fades in after a load or a door. Slowing the world (a load's wait) or moving the
-    // player (following the group) while it does left the screen black and the sound muted. A fade that never seems
-    // to end (another mod's) stops counting after kLongestFadeMs. Ideas from Mojave Together 5.0.3 and 5.0.4
-    // (Alatvian).
-    constexpr uint32_t kSettleGraceMs = 1500, kLongestFadeMs = 5000;
-    uint32_t g_settleUntil = 0;
+    // FNVVR-Coop-Compat: no load wait or group follow while the game goes through a door or fades in (coop/settle.h).
+    // Slowing the world or moving the player meanwhile left the screen black and the sound muted, or hung the game.
+    coop::Settle g_settle;
     bool Settling(uint32_t now)
     {
-        static uint32_t s_space = 0, s_fadeSince = 0;
-        static bool s_fadeTooLong = false;
         coop::Pose me;
-        if (game::GetPose(game::Player(), me) && me.space != s_space)
-        {
-            s_space = me.space;
-            g_settleUntil = now + kSettleGraceMs;
-        }
-        if (!coop::IsDue(now, g_settleUntil))
-            return true;
-        if (!game::PlayerFading())
-        {
-            s_fadeSince = 0;
-            s_fadeTooLong = false;
-            return false;
-        }
-        if (!s_fadeSince)
-            s_fadeSince = now;
-        if (now - s_fadeSince < kLongestFadeMs)
-            return true;
-        if (!s_fadeTooLong)
-            LOG_WARN("Settling: the player's fade has lasted over %u s; no longer waiting for it", kLongestFadeMs / 1000);
-        s_fadeTooLong = true;
-        return false;
+        bool known = game::GetPose(game::Player(), me);
+        bool tooLongBefore = g_settle.FadeTooLong();
+        bool settling = g_settle.Settling(now, known ? me.space : 0, game::PlayerFading());
+        if (g_settle.FadeTooLong() && !tooLongBefore)
+            LOG_WARN("Settling: the player's fade has lasted over %u s; no longer waiting for it",
+                coop::Settle::kLongestFadeMs / 1000);
+        return settling;
     }
 
     bool g_waitingForIntro = false;
@@ -1210,7 +1192,7 @@ namespace
         game::NoteMadeCharacters({});
         g_notedMade.clear();
         g_worldLoaded = true;
-        g_settleUntil = GetTickCount() + kSettleGraceMs;  // FNVVR-Coop-Compat (Settling)
+        g_settle.Restart(GetTickCount());  // FNVVR-Coop-Compat (Settling)
         g_startSoon = true;
         g_nextIntroCheck = GetTickCount() + 1000;
     }
@@ -2407,7 +2389,7 @@ namespace
 
     void UpdateFreeze(uint32_t now)
     {
-        // FNVVR-Coop-Compat: not while the game fades in after a load or a door (Settling)
+        // FNVVR-Coop-Compat: not while the game goes through a door or fades in after it or a load (Settling)
         bool settling = Settling(now);
         bool frozen = g_coop.InGame() && g_coop.Frozen() && !settling;
         if (frozen && coop::IsDue(now, g_nextFreezeNotice))

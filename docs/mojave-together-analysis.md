@@ -47,7 +47,7 @@ placed NPCs now, which makes the fork's `PlacedBase` partly redundant; it stays 
 | Mojave Together | Fix | Commit |
 | --- | --- | --- |
 | 5.0.4 | An arriving friend no longer waits for itself (`Coop::SendArrived` clears a freeze that names us) | `Loading: an arriving friend no longer waits for itself` |
-| 5.0.3 / 5.0.4 | No load wait (`SetWorldSpeed`) and no group follow while the game fades in: 1.5 s after a world load or a change of place, and while the player's fade state (`HighProcess` 0x3E8) isn't 0, at most 5 s (`Settling`, `game::PlayerFading`) | `Loading and follow: wait while the game fades in after a load or a door` |
+| 5.0.3 / 5.0.4 | No load wait (`SetWorldSpeed`) and no group follow while the game fades in: 1.5 s after a world load or a change of place, and while the player's fade state (`HighProcess` 0x3E8) isn't 0, at most 5 s (`Settling`, `game::PlayerFading`); since the hang below also for 1.5 s after the fade's end (`coop/settle.h`) | `Loading and follow: wait while the game fades in after a load or a door`, `Loading: don't slow the world in the middle of a door trip` |
 | 5.0.3 | No follow to the place we're already at (took the same door) | `Follow: don't follow a friend to the place we're already at` |
 | 5.2.1 | Scripted doors that lead elsewhere (ExtraTeleport with a linked door; the Strip's gates) aren't sent or played back as `ActivatorUse`; their quest commands go to the host | `Activations: don't share uses of scripted doors that lead elsewhere` |
 | 5.0.2 (part) | Harmless weapon copies carry no item script | `Weapons: harmless copies carry no item script` |
@@ -59,6 +59,23 @@ placed NPCs now, which makes the fork's `PlacedBase` partly redundant; it stays 
 | 5.0.0 (Wave 1A) | A partial take-over of the INI reading (borderless window) is undone by the exact import slots; the old rollback found none and left the hooks in | `Display: undo a partial take-over of the INI reading exactly` |
 | 5.2.1 | A played-back use isn't noted as our door trip (`g_holdPlayerEffects` before `NoteDoorUse`; 0.1.12 code). Checked in its DLL. | `Split zones: a played-back use isn't noted as our door trip` |
 | 5.0.0 (Wave 1A) | Far cells' `LetGo` no longer reads a cell it deleted (0.1.12 code). Checked in its DLL ("was state"). | `Far cells: don't read a cell after deleting it` |
+
+## The hang at a load door during a load wait (fixed)
+
+Seen in the emulator tests with the game as guest: a load door used while the world waits hung the game for good
+(`FalloutNV.exe+8F8C69` and nearby). The build before `Loading and follow: wait while the game fades in ...` went
+through, the build with it hung.
+
+- The player's fade state is only set for a moment before the game moves the player: `Settling` ended the slow motion
+  ("the world goes on") and allowed it again one frame later ("the world waits"), before the change of place.
+- Moving the player through the door steps the physics once more (`bhkWorld`, `0x00C6AFE0`). It runs up to the stored
+  length of the frame (`0x011AFE64`, still 16 ms at normal speed), in steps of a fixed length times the current time
+  multiplier (`0x011AC3A0`, now 0.0001: 0.0000016 s). From 32 s of physics time on, a step that small no longer
+  changes the 32-bit float clock, so the loop never ends.
+- Now `coop::Settle` also holds the slow motion off for 1.5 s after the fade's end, which covers the change of place;
+  from there the change of place's own 1.5 s and the fade in take over.
+- Rule for later changes: never lower the world's speed in a frame in which the game may still move the player.
+  Moves without a door fade (a script's `MoveTo`, `coc`) in exactly the frame a wait starts are not covered; not seen.
 
 ## DLL findings on the open entries
 

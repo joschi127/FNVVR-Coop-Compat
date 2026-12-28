@@ -30,6 +30,7 @@
 #include "coop/seat_follow.h"  // FNVVR-Coop-Compat
 #include "coop/resync.h"  // FNVVR-Coop-Compat
 #include "coop/reconnect.h"  // FNVVR-Coop-Compat
+#include "coop/settle.h"  // FNVVR-Coop-Compat
 #include "coop/face_tone.h"
 #include "coop/clock.h"
 #include "coop/control_prompt.h"
@@ -6400,6 +6401,44 @@ TEST(whoever_is_still_on_the_way_isnt_frozen)
     b.Stop();
     a.Stop();
     host.Stop();
+}
+
+// FNVVR-Coop-Compat
+TEST(a_load_wait_holds_off_over_the_whole_door_trip)
+{
+    constexpr uint32_t kGrace = coop::Settle::kGraceMs, kLongest = coop::Settle::kLongestFadeMs;
+    coop::Settle s;
+    CHECK(s.Settling(1000, 7, false));  // a new place
+    CHECK(!s.Settling(1000 + kGrace, 7, false));
+
+    // The door trip of run c125 (guest2): the fade out is seen for one frame, the next frame still has the old place and
+    // no fade, then the game moves the player. The world must not slow in between (the game hung).
+    CHECK(s.Settling(5000, 7, true));
+    CHECK(s.Settling(5017, 7, false));
+    CHECK(s.Settling(5600, 9, false));
+    CHECK(s.Settling(5700, 9, true));
+    CHECK(s.Settling(6400, 9, false));
+    CHECK(s.Settling(6400 + kGrace - 1, 9, false));
+    CHECK(!s.Settling(6400 + kGrace, 9, false));
+
+    // A frame longer than the grace right after the fade doesn't use it up; two calls in a frame agree.
+    CHECK(s.Settling(20000, 9, true));
+    CHECK(s.Settling(20000 + 2 * kGrace, 9, false));
+    CHECK(s.Settling(20000 + 2 * kGrace, 9, false));
+    CHECK(!s.Settling(20000 + 3 * kGrace, 9, false));
+
+    // A fade that stays stops counting, and its end isn't a door trip.
+    CHECK(s.Settling(40000, 9, true) && !s.FadeTooLong());
+    CHECK(s.Settling(40000 + kLongest - 1, 9, true));
+    CHECK(!s.Settling(40000 + kLongest, 9, true) && s.FadeTooLong());
+    CHECK(!s.Settling(60000, 9, true));
+    CHECK(!s.Settling(60017, 9, false) && !s.FadeTooLong());
+
+    // An unknown place changes nothing; a world load starts the grace.
+    CHECK(!s.Settling(61000, 0, false));
+    CHECK(!s.Settling(61017, 9, false));
+    s.Restart(62000);
+    CHECK(s.Settling(62000, 9, false) && !s.Settling(62000 + kGrace, 9, false));
 }
 
 TEST(the_world_waits_until_everyone_has_loaded)

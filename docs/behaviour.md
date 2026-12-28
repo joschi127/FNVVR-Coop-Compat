@@ -438,9 +438,12 @@ base from its changelog and, for the later ones, checked in its DLL; analysis an
 
 - **No self-wait after arriving:** a friend whose arrival the host's world waited for no longer slows its own world
   until the host's answer comes back (the fade-in after a load door stalled: black screen, no sound).
-- **No load wait or follow during a fade:** for 1.5 s after a world load or a change of place, and while the
-  player's door fade runs (at most 5 s), the world isn't slowed for a load wait and the player isn't moved to follow
-  the group. Log: "Settling: the player's fade has lasted over 5 s ..." when a fade never seems to end.
+- **No load wait or follow during a door trip or a fade:** for 1.5 s after a world load or a change of place, and from
+  the first frame of the player's door fade until 1.5 s after its end (a fade counts for at most 5 s), the world isn't
+  slowed for a load wait and the player isn't moved to follow the group. A player who takes a door while the world
+  waits goes through at normal speed; the wait goes on 1.5 s after the arrival. Log: "Settling: the player's fade has
+  lasted over 5 s ..." when a fade never seems to end. (The first version slowed the world again between the fade out
+  and the change of place, and the game hung for good.)
 - **No follow to where we are:** a friend who took the same door as the leader isn't moved there again when the
   follow countdown ends. Log: "Already at <name>'s place <space>; not following".
 - **Load doors with scripts aren't shared as uses:** using a scripted door that leads elsewhere (the Strip's gates)
