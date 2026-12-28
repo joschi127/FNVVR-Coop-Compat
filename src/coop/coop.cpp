@@ -2777,7 +2777,8 @@ namespace coop
 
     void Coop::AnnounceArms(PeerId peer)
     {
-        // No parts: only says that we take them. Unknown to the original mod, which logs it once and goes on.
+        // No parts: only says that we take them. Every player is on this build (protocol 88 keeps the original mod
+        // out), so the other side knows the message; it still sends arms only to players that announced theirs.
         if (!m_armSync || !m_takeArms)
             return;
         PlayerArms none;

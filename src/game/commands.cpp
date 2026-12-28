@@ -690,9 +690,7 @@ namespace game
         {
             if (!ref || !ref->baseForm || ref->baseForm->typeID != kFormType_TESObjectDOOR)
                 return false;
-            using GetByTypeFn = const void*(__thiscall*)(const void* list, uint8_t type);
-            auto* teleport = static_cast<const ExtraTeleport*>(reinterpret_cast<GetByTypeFn>(addr::kExtraListGetByType)(
-                &ref->extraDataList, layout::kExtraTeleport));
+            const auto* teleport = static_cast<const ExtraTeleport*>(ExtraOf(ref, layout::kExtraTeleport));
             return teleport && teleport->data && teleport->data->linkedDoor;
         }
 
