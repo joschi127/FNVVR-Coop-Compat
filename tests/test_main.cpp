@@ -8354,7 +8354,8 @@ TEST(level_catch_up_gives_one_level_at_a_time_in_quiet_moments)
         L odd;
         odd.Ready(true, 0);
         CHECK(odd.Step(0, true, 3, 600, next, 6) == 0);
-        CHECK(odd.Step(L::kSettleMs, true, 3, 600, next, 6) == 0 && odd.Stuck());
+        CHECK(odd.Step(L::kSettleMs, true, 3, 600, next, 6) == 0 && !odd.Stuck());  // maybe a level up is coming
+        CHECK(odd.Step(L::kSettleMs + L::kRiseMs, true, 3, 600, next, 6) == 0 && odd.Stuck());
     }
 }
 

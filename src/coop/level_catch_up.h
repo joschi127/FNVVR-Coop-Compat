@@ -67,13 +67,12 @@ namespace coop
             }
             if (m_nextAt && static_cast<int32_t>(now - m_nextAt) < 0)
                 return 0;
-            if (xp < 0 || nextXp <= xp || nextXp - xp > kMaxStep)
-            {
-                m_stuck = true;
-                return 0;
-            }
+            // Nothing missing: a level up from other XP is about to come, or the numbers make no sense; Stuck() if the
+            // level doesn't rise in time
             m_given = true;
             m_givenAt = now;
+            if (xp < 0 || nextXp <= xp || nextXp - xp > kMaxStep)
+                return 0;
             return nextXp - xp;
         }
 

@@ -55,7 +55,8 @@ namespace game
         {
             m_steps.Ready(false, now);
             g_coop.SetMyLevel(0);
-            m_told = 0;
+            if (!g_coop.InGame())
+                m_told = 0;  // not at every door and load wait: the message would come again
             m_toldStuck = false;
             m_lastBlocker = nullptr;
             return;

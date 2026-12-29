@@ -354,7 +354,8 @@ given at that level.
 Every player's game tells its level when it changes and every 5 seconds while its world runs (message `PlayerLevel`,
 203; the host passes it on; the protocol stays 88, because other builds are refused by the plugin check anyway). After a
 load only levels told since then count, so a host who went back to an older save is not pulled up to a level told before
-it.
+it. A guest without the matching linked save keeps its character, though, and tells its level again: the host then
+catches up to that.
 
 | Setting (`Data\config\NVCoop.ini`, `[Settings]`) | Default | Meaning |
 |---|---|---|
